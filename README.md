@@ -33,6 +33,13 @@ Forget messy virtual environments. VenvHub introduces an action-triggered, state
 * **Requirements.txt Differential Sync:** Synchronization is an on-demand action, not a real-time background task. If you delete or comment out a line in your `requirements.txt`, you simply click the "Sync/Install Requirements" button in VenvHub. The engine calculates a "diff" against its last known cached state, installs any new additions, and safely triggers an `autoremove` on the packages (and their sub-dependencies) that fell out of the file.
 * **Path Auto-Correction:** Before executing any Pip installer logic from a requirements file, the parser detects and automatically fixes broken Windows backslashes (`\`) inside `-e` (editable) local paths to prevent terminal crashes.
 
+#### 📦 Dual Package Engine: Standard Pip & Ultra-Fast UV
+Work the way you prefer. VenvHub Pro provides native, flexible support for both standard Python **Pip** and Astral's Rust-powered **UV** package manager:
+
+* **Freedom of Choice:** Choose between the established standard `pip` or leverage `uv` for 10–100× faster package resolution and installation. You can switch between them at any time in the settings.
+* **Adaptive Backend Logic:** The entire internal engine—including package installation, uninstallation, dependency verification, and requirements synchronization—automatically switches its command dispatchers and behavior based on your selected manager.
+* **Zero Lock-In:** You are never forced into a specific ecosystem. Your environments remain standard, compatible Python virtual environments regardless of the engine you select.
+
 #### 🤖 Dual-IDE Integration (VS Code & Cursor AI)
 Native and simultaneous support for both Visual Studio Code and **Cursor AI**. VenvHub dynamically synchronizes Python interpreter paths, local package paths, tasks, and keybindings into both `.vscode` and `.cursor` workspaces without conflicts.
 
