@@ -52,15 +52,49 @@ Group Venvs (e.g., Frontend, Backend, Database) into "Containers." VenvHub launc
 #### 🛠 PyInstaller Builder with Auto-Injector
 A visual tool for creating `.exe` files. Not only does it generate a "Birth Certificate" (JSON metadata about the Python version and packages) and bundle the lightning-fast `uv.exe` installer, but its **Auto-Injector** also detects which VenvHub Local Packages your project uses and dynamically injects their source code and assets into the build (via `--paths` and `--add-data`).
 
-#### 🔗 Deep-Injection Local Packages (The VenvHub Linker)
-Sharing custom code across projects is no longer just about editing Python paths. VenvHub’s Linker is a comprehensive Dependency and Configuration Injection system.
+#### 🔗 Local Linker – Share Code Across Projects Without Copying
 
-* **UAC-Free `sys.meta_path` Linking:** Instead of relying on fragile Windows NTFS Symlinks or Junctions (which often trigger UAC Admin prompts), VenvHub injects a custom `venvhub_bootstrap.py` directly into the Venv's `site-packages`. This hooks into Python's `sys.meta_path`, dynamically routing imports to your shared code folder.
-* **Recursive Payload & PIP Injection:** The Linker reads a `local_meta.json` file inside your shared package. If your local package requires external PIP packages (e.g., `requests`), the Linker automatically downloads and installs them into the active Venv. It also recursively resolves and links any other local packages required.
-* **IDE Workspace Injection:** The Linker doesn't just inject Python paths into `.vscode/settings.json` for IntelliSense (Pylance). It safely injects custom VS Code `tasks` and `keybindings` directly into your project's workspace using a receipt-tracking system (`venvhub_tracker.json`), ensuring your manual workspace settings are never overwritten.
-* **APT-Logic Protection:** The APT-style package manager is fully aware of the Linker. If a linked local package brings in a PIP dependency, the APT logic acts as a shield and strictly **blocks** you from accidentally uninstalling that PIP package via the GUI.
-* **Triggered Autoremove:** When you unlink a local package from your project, the background `AptListener` intercepts the action, realizes the associated PIP dependencies are no longer needed, and automatically triggers an `autoremove` to purge them from the Venv.
-* **PyInstaller Auto-Readiness:** When compiling your project, the PyInstaller Builder automatically reads the Linker state and dynamically injects `--paths` (for code) and `--add-data` (for UI files/assets) for every linked package, ensuring your `.exe` compiles flawlessly without manual path configuration.
+Do you write custom libraries or utility functions that you use across multiple projects? 
+Forget about constantly copying files back and forth or dealing with fragile path configurations.
+
+**The Linker in VenvHub Pro lets you link your shared code to any project with a single click.**
+
+#### 💡 How Does It Work in Practice? (Real-World Example)
+
+Imagine having a local folder called `MyTools` containing helper functions for database access and sending emails.
+
+1. In VenvHub, select your project and **check the `MyTools` module**.
+2. **That's it!** In your project code, you can immediately write:
+
+```python
+from MyTools import send_email
+```
+
+3. If you change a single line of code in `MyTools`, **the change is instantly reflected across all your projects** without reinstalling anything.
+
+####  From Development to Production: Zero Import Rewrites!
+
+What if you finish the project and want to deliver it to a client or push it to GitHub as a standalone package without external disk dependencies?
+
+1. **Copy** the `MyTools` folder directly into the root of your project.
+2. **Uncheck** (unlink) the module in VenvHub.
+3. **Done! Not a single line of code needs to change.** All imports like `from MyTools import ...` continue to work immediately because Python automatically starts reading them directly from the project root.
+
+#### ✨ What Does the Linker Do Completely on Its Own?
+
+* **Automatic Dependency Installation:** If your shared library requires third-party packages (e.g., `requests`), the Linker automatically downloads and installs them into your project's active virtual environment.
+
+* **Turnkey Tech Presets & Stacks:** Need a complete environment for Data Science, FastAPI, or Machine Learning? Linker modules can serve as full-featured technology presets. With a single click, you install all essential packages, configure matching editor extensions, and add workflow tasks—with the freedom to cleanly unlink them anytime.
+
+* **Project Integrity Shield:** VenvHub prevents accidental deletion of dependencies required by your linked libraries, protecting your project from broken environments.
+
+* **Instant VS Code & Cursor AI Configuration:** Autocompletion (IntelliSense/Pylance) and linting work right out of the box. Custom tasks and keybindings defined by the library are automatically injected into your editor workspace.
+
+* **Clean Unlinking (Autoremove):** When you unlink a library, the Linker safely removes orphaned dependencies that are no longer used by any project and cleans up editor settings without touching your custom configurations.
+
+* **USB & Portable Ready:** Moving your projects on a USB drive across different machines? If drive letters change (e.g., from `D:\` to `E:\`), the Linker automatically repairs all paths without manual intervention.
+
+* **PyInstaller (.exe) Ready:** When building an executable `.exe` from your project, the Linker automatically bundles all linked code and related assets into the build—no manual path configuration needed.
 
 #### 🔗 Editable Installs (`pip -e`)
 Share your custom code and libraries across multiple projects without constantly copying them:
