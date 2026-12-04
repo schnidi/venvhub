@@ -24,7 +24,7 @@ VenvHub Pro is a comprehensive, IDE-agnostic management tool for Python develope
 ![VenvHub Interactive Dependency Tree Window](assets/pictures/tree2.png)
 
 
-![VenvHub Snapshot Window](assets/pictures/snapshot.jpg)
+![VenvHub Snapshot Window](assets/pictures/snapshot.png)
 
 
 ![VenvHub Security audit Window](assets/pictures/secu1.png)
