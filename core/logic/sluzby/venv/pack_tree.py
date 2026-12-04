@@ -2,7 +2,7 @@
 #-------------------------------------------------------------------------------
 # Súbor: core/logic/sluzby/venv/pack_tree.py
 # Služba pre zber stromu závislostí vybudovaná priamo na AptLogic.
-# POHĽAD A: Štruktúrovaný strom podľa zdrojov (Vlastníctvo / "Kto čo drží").
+# Plná podpora Extras väzieb (requests[socks] -> pysocks) a relatívnych pip-e ciest.
 #-------------------------------------------------------------------------------
 
 import os
@@ -80,8 +80,8 @@ class PackageTreeService:
     @classmethod
     def build_tree_master(cls, venv_path: str, core=None) -> dict[str, Any]:
         """
-        Zanalyzuje prostredie, načíta stavový JSON a graf závislostí.
-        Vytvorí kompletný flat_index balíčkov s ich vlastníkmi a väzbami.
+        Zanalyzuje prostredie, načíta stavový JSON z APT a graf závislostí.
+        Vytvorí kompletný flat_index balíčkov s ich vlastníkmi a extras väzbami.
         """
         if not venv_path or not os.path.exists(venv_path):
             return {"error": "Venv path does not exist", "roots": [], "flat_index": {}}
@@ -93,6 +93,8 @@ class PackageTreeService:
 
         site_pkgs = AptLogic._get_site_packages_dir(venv_path)
         meta_index = cls._read_package_metadata(site_pkgs)
+
+        pip_e_root = getattr(core, "pip_e_packages_root", "") if core else ""
 
         # 1. Získame graf priamych závislostí
         raw_graph = AptLogic.get_dependency_graph(venv_path, core) or {}
@@ -122,6 +124,22 @@ class PackageTreeService:
         linker_bounds = state_data.get("linker_packages_bound", {})
         editable_bounds = state_data.get("editable_packages_bound", {})
 
+        # Mapa: dieťa -> { "parent": "requests", "tag": "socks" }
+        child_to_extra_parent = {}
+        for parent_pkg, kids in all_extras_bound.items():
+            extras_map = AptLogic.get_extras_map_from_metadata(venv_path, parent_pkg)
+            for kid in kids:
+                norm_k = AptLogic._normalize(kid)
+                tag_name = ""
+                for t, pkgs in extras_map.items():
+                    if norm_k in [AptLogic._normalize(p) for p in pkgs]:
+                        tag_name = t
+                        break
+                child_to_extra_parent[norm_k] = {
+                    "parent": parent_pkg,
+                    "tag": tag_name or "extra"
+                }
+
         flat_index = {}
         category_counts = {cat.value: 0 for cat in PackageCategory}
 
@@ -139,7 +157,7 @@ class PackageTreeService:
             if is_system:
                 owners.append("Systémový balíček")
 
-            # --- B. EXPLICIT (Priamy aj cez Extras) ---
+            # --- B. EXPLICIT ---
             is_explicit = norm in explicit_pkgs
             if is_explicit:
                 owners.append("Manuálne (explicit)")
@@ -150,7 +168,7 @@ class PackageTreeService:
                     extra_parents.append(f"{exp_parent} [extra]")
                     is_explicit = True
 
-            # --- C. REQUIREMENTS.TXT (Priamy aj cez Extras) ---
+            # --- C. REQUIREMENTS.TXT ---
             is_req = norm in req_cache
             if is_req:
                 owners.append("requirements.txt")
@@ -161,7 +179,7 @@ class PackageTreeService:
                     extra_parents.append(f"{req_parent} [extra]")
                     is_req = True
 
-            # --- D. LINKER MODULY (Priame aj cez Extras) ---
+            # --- D. LINKER MODULY ---
             is_linker = False
             for mod_name, mod_info in linker_bounds.items():
                 mod_pkgs = [AptLogic._normalize(p) for p in mod_info.get("packages", [])]
@@ -196,17 +214,14 @@ class PackageTreeService:
                         is_editable = True
                         break
 
-            # Spojíme tvrdých rodičov aj extras rodičov
             all_parents_set = set(parents) | set(extra_parents)
             all_parents_list = sorted(list(all_parents_set))
 
             req_by_sources = set(owners) | set(all_parents_list)
             req_by_text = ", ".join(sorted(list(req_by_sources))) if req_by_sources else "-"
 
-            # Očistené o neexistujúci CORE_TOOLS
             is_orphan = (not is_system) and (norm not in owned_packages) and (len(all_parents_list) == 0)
 
-            # Počítadlá pre horné tlačidlá
             if is_orphan:
                 category_counts[PackageCategory.ORPHANS.value] += 1
             if is_system:
@@ -222,16 +237,41 @@ class PackageTreeService:
 
             category_counts[PackageCategory.ALL.value] += 1
 
+            editable_path_stored = editable_bounds.get(norm, {}).get("path", "") if is_editable else ""
+            editable_path_resolved = AptLogic.get_resolved_editable_path(editable_path_stored, pip_e_root) if is_editable else ""
+
+            # Ak je toto balíček viazaný ako extra (napr. pysocks):
+            extra_info = child_to_extra_parent.get(norm)
+            is_bound_extra_child = extra_info is not None
+
+            # Zistenie tags pre rodiča (napr. requests -> [socks])
+            bound_kids = all_extras_bound.get(norm, [])
+            active_extras_tags = []
+            if bound_kids:
+                ex_map = AptLogic.get_extras_map_from_metadata(venv_path, norm)
+                for tag, t_pkgs in ex_map.items():
+                    if any(AptLogic._normalize(tp) in [AptLogic._normalize(bk) for bk in bound_kids] for tp in t_pkgs):
+                        if tag not in active_extras_tags:
+                            active_extras_tags.append(tag)
+
+            raw_name = meta.get("name", pkg)
+            formatted_name = f"{raw_name}[{','.join(active_extras_tags)}]" if active_extras_tags else raw_name
+
             flat_index[norm] = {
                 "id": norm,
-                "name": meta.get("name", pkg),
+                "name": raw_name,
+                "display_name": formatted_name,
                 "normalized_name": norm,
                 "version": meta.get("version", "unknown"),
                 "summary": meta.get("summary", ""),
                 "license": meta.get("license", ""),
                 "homepage": meta.get("homepage", ""),
                 "requires": direct_deps,
-                "extras_bound": all_extras_bound.get(norm, []),
+                "extras_bound": bound_kids,
+                "extras_tags": active_extras_tags,
+                "is_bound_extra_child": is_bound_extra_child,
+                "extra_parent": extra_info["parent"] if extra_info else "",
+                "extra_tag": extra_info["tag"] if extra_info else "",
                 "parents": all_parents_list,
                 "owners": owners,
                 "required_by_text": req_by_text,
@@ -240,6 +280,7 @@ class PackageTreeService:
                 "is_explicit": is_explicit,
                 "is_requirement": is_req,
                 "is_editable": is_editable,
+                "editable_path": editable_path_resolved,
                 "is_linker": is_linker
             }
 
@@ -250,7 +291,8 @@ class PackageTreeService:
             "counts": category_counts,
             "state_data": state_data,
             "flat_index": flat_index,
-            "graph": graph
+            "graph": graph,
+            "pip_e_root": pip_e_root
         }
 
     @classmethod
@@ -262,6 +304,8 @@ class PackageTreeService:
     ) -> list[dict]:
         flat_index = master_data.get("flat_index", {})
         state_data = master_data.get("state_data", {})
+        venv_path = master_data.get("venv_path", "")
+        pip_e_root = master_data.get("pip_e_root", "")
         cat_val = int(category)
 
         def build_pkg_node(
@@ -270,10 +314,17 @@ class PackageTreeService:
             depth: int = 0,
             is_extra_child: bool = False,
             extra_parent_name: str = "",
+            extra_tag_name: str = "",
             context_extras: Optional[dict] = None
         ) -> dict:
             info = flat_index.get(pkg_norm, {})
-            name = info.get("name", pkg_norm)
+            name = info.get("display_name") or info.get("name", pkg_norm)
+
+            bound_extras = []
+            if context_extras and pkg_norm in context_extras:
+                bound_extras = [AptLogic._normalize(x) for x in context_extras.get(pkg_norm, [])]
+            else:
+                bound_extras = [AptLogic._normalize(x) for x in info.get("extras_bound", [])]
 
             node = {
                 "id": pkg_norm,
@@ -286,6 +337,7 @@ class PackageTreeService:
                 "node_type": "package",
                 "is_extra": is_extra_child,
                 "extra_parent": extra_parent_name,
+                "extra_tag": extra_tag_name,
                 "is_orphan": info.get("is_orphan", False),
                 "owners": info.get("owners", []),
                 "parents": info.get("parents", []),
@@ -303,26 +355,29 @@ class PackageTreeService:
             children_nodes = []
 
             direct_deps = list(info.get("requires", []))
-
-            bound_extras = []
-            if context_extras and pkg_norm in context_extras:
-                bound_extras = context_extras.get(pkg_norm, [])
-            else:
-                bound_extras = info.get("extras_bound", [])
-
             for ex in bound_extras:
-                norm_ex = AptLogic._normalize(ex)
-                if norm_ex not in direct_deps:
-                    direct_deps.append(norm_ex)
+                if ex not in direct_deps:
+                    direct_deps.append(ex)
+
+            # Získanie extras mapy rodiča pre správne pomenovanie [extra: socks]
+            extras_map = AptLogic.get_extras_map_from_metadata(venv_path, pkg_norm) if venv_path else {}
 
             for dep_norm in direct_deps:
                 is_ex = dep_norm in bound_extras
+                t_name = ""
+                if is_ex and extras_map:
+                    for t, t_pkgs in extras_map.items():
+                        if dep_norm in [AptLogic._normalize(tp) for tp in t_pkgs]:
+                            t_name = t
+                            break
+
                 children_nodes.append(build_pkg_node(
                     dep_norm, 
                     new_branch, 
                     depth + 1, 
                     is_extra_child=is_ex,
                     extra_parent_name=pkg_norm if is_ex else "",
+                    extra_tag_name=t_name,
                     context_extras=context_extras
                 ))
 
@@ -346,7 +401,7 @@ class PackageTreeService:
         # 1. Linker moduly
         linker_nodes = []
         for mod_name, mod_info in sorted(linker_bounds.items(), key=lambda x: x[0].lower()):
-            mod_pkgs = mod_info.get("packages", [])
+            mod_pkgs = [AptLogic._normalize(p) for p in mod_info.get("packages", [])]
             mod_ex = mod_info.get("extras_bound", {})
             mod_children = []
             for p in sorted(mod_pkgs):
@@ -370,8 +425,9 @@ class PackageTreeService:
         # 2. Editovateľné projekty (pip -e)
         editable_nodes = []
         for e_name, e_info in sorted(editable_bounds.items(), key=lambda x: x[0].lower()):
-            e_path = e_info.get("path", "")
-            e_pkgs = e_info.get("packages", [])
+            stored_e_path = e_info.get("path", "")
+            resolved_e_path = AptLogic.get_resolved_editable_path(stored_e_path, pip_e_root)
+            e_pkgs = [AptLogic._normalize(p) for p in e_info.get("packages", [])]
             e_ex = e_info.get("extras_bound", {})
             e_children = []
             for p in sorted(e_pkgs):
@@ -383,9 +439,9 @@ class PackageTreeService:
                 "name": e_meta.get("name", e_name),
                 "normalized_name": e_name,
                 "version": e_meta.get("version", "pip -e"),
-                "summary": f"Editovateľný projekt [{e_path}]",
+                "summary": f"Editovateľný projekt [{resolved_e_path}]",
                 "node_type": "editable_project",
-                "path": e_path,
+                "path": resolved_e_path,
                 "is_extra": False,
                 "owners": ["requirements.txt (pip -e)"],
                 "required_by_text": "requirements.txt (pip -e)",
@@ -429,7 +485,7 @@ class PackageTreeService:
         elif cat_val == PackageCategory.ORPHANS.value:
             return orphan_nodes
 
-        # ALL: Skupinové priečinky
+        # ALL
         sections = []
         if linker_nodes:
             sections.append({
@@ -523,12 +579,13 @@ class PackageTreeService:
             elif cat_val == PackageCategory.ORPHANS.value and not data.get("is_orphan"):
                 continue
 
+            disp_name = data.get("display_name") or data["name"]
             items.append({
                 "normalized_name": norm,
                 "name": data["name"],
                 "version": data["version"],
                 "owners": data.get("owners", []),
-                "display": f"{data['name']} (v{data['version']})"
+                "display": f"{disp_name} (v{data['version']})"
             })
 
         return items

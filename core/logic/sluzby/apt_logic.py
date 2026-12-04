@@ -306,12 +306,15 @@ class AptLogic:
             req_file = Paths.get_requirements_txt_path(project_path)
             
             if os.path.exists(req_file):
-                raw_reqs_map = RequirementsParser.parse_requirements(req_file, pip_e_root=core.pip_e_packages_root)
-                # Berieme do úvahy iba tie deklarácie, ktoré vyhovujú aktuálnemu PEP-508 prostrediu
-                parsed_reqs = {
-                    norm: spec for norm, spec in raw_reqs_map.items()
-                    if RequirementsParser.is_marker_valid(spec, target_env=target_env)
-                }
+                # keep_markers=True: parser nič nefiltruje a nič neprepisuje, markery vyhodnotíme tu voči cieľovému venvu
+                raw_reqs_map = RequirementsParser.parse_requirements(req_file, pip_e_root=core.pip_e_packages_root, keep_markers=True)
+                # Berieme do úvahy iba tie deklarácie, ktoré vyhovujú PEP-508 prostrediu cieľového venvu.
+                # Balík platí, ak vyhovuje AŽ JEDEN z jeho riadkov (viac riadkov pre ten istý balík je povolené).
+                parsed_reqs = {}
+                for norm, specs in raw_reqs_map.items():
+                    valid_specs = [sp for sp in specs if RequirementsParser.is_marker_valid(sp, target_env=target_env)]
+                    if valid_specs:
+                        parsed_reqs[norm] = valid_specs
                 
                 # A) Ak je balík priamo v platných požiadavkách
                 if norm_pkg in parsed_reqs:
@@ -949,17 +952,21 @@ class AptLogic:
             return data.get("editable_packages_bound", {})
 
     @staticmethod
-    def bind_editable_package(venv_path: str, pkg_name: str, path: str, packages: list[str], extras_bound: dict = None) -> list[str]:
+    def bind_editable_package(venv_path: str, pkg_name: str, path: str, packages: list[str], extras_bound: dict = None, pip_e_root: str = None) -> list[str]:
         """
-        Zaregistruje alebo aktualizuje editovateľný balíček (pip -e) v JSON stave venvu.
-        Vypočíta diff oproti predošlému stavu a vráti zoznam uvoľnených závislostí.
+        Zaregistruje editovateľný balíček (pip -e) do JSON stavu.
+        Ukladá cestu relatívne voči pip_e_root, ak je balíček vnútri tejto zložky.
         """
         norm_pkg = AptLogic._normalize(pkg_name)
         system_pkgs = AptLogic.ensure_system_packages(venv_path)
+        
+        # 1. ČISTENIE ZÁVISLOSTÍ
         clean_pkgs = sorted({
             n for n in (AptLogic._normalize(p) for p in (packages or []))
             if n and n not in system_pkgs and n != norm_pkg
         })
+        
+        # 2. ČISTENIE EXTRAS
         clean_extras = {}
         for p_pkg, c_list in (extras_bound or {}).items():
             p_norm = AptLogic._normalize(p_pkg)
@@ -972,20 +979,38 @@ class AptLogic:
             if valid_children:
                 clean_extras[p_norm] = valid_children
 
+        # 3. KĽÚČOVÁ ZMENA: Relatívna cesta pre prenosnosť
+        stored_path = path
+        if pip_e_root:
+            norm_root = os.path.normpath(os.path.abspath(pip_e_root))
+            norm_path = os.path.normpath(os.path.abspath(path))
+            # Ak je cesta vnútri pip_e_root, urob ju relatívnou
+            try:
+                if os.path.commonpath([norm_root, norm_path]) == norm_root:
+                    stored_path = os.path.relpath(norm_path, norm_root)
+            except ValueError:
+                pass # Cesty sú na rôznych diskoch, nechávame absolútnu
+
         new_entry = {
-            "path": path,
+            "path": stored_path,
             "packages": clean_pkgs,
             "extras_bound": clean_extras
         }
 
+        # 4. ZÁPIS DO JSON
+        dropped = []
         with AptLogic._get_venv_lock(venv_path):
             data = AptLogic._load_state_data(venv_path)
             bounds = data.setdefault("editable_packages_bound", {})
             old_entry = bounds.get(norm_pkg, {})
-            dropped = AptLogic._editable_entry_packages(old_entry) - AptLogic._editable_entry_packages(new_entry)
+            
+            # Výpočet uvoľnených závislostí
+            dropped = list(AptLogic._editable_entry_packages(old_entry) - AptLogic._editable_entry_packages(new_entry))
+            
             bounds[norm_pkg] = new_entry
             AptLogic._save_state_data(venv_path, data)
-        return sorted(list(dropped))
+            
+        return sorted(dropped)
 
     @staticmethod
     def unbind_editable_package(venv_path: str, pkg_name: str) -> list[str]:
@@ -1021,6 +1046,17 @@ class AptLogic:
                         matched.append(e_name)
                         break
         return matched
+
+    @staticmethod
+    def get_resolved_editable_path(stored_path: str, pip_e_root: str = None) -> str:
+        """Ak je cesta v JSONe relatívna, spojí ju s pip_e_root, inak vráti pôvodnú."""
+        if not stored_path:
+            return ""
+        if os.path.isabs(stored_path):
+            return os.path.normpath(stored_path)
+        if pip_e_root:
+            return os.path.normpath(os.path.join(pip_e_root, stored_path))
+        return stored_path
 
     @staticmethod
     def get_all_editable_required_packages(venv_path: str) -> set[str]:
@@ -1449,9 +1485,9 @@ class AptLogic:
     # =========================================================================
 
     @staticmethod
-    def _scan_requirements_for_extras(req_file_path: str, core=None) -> dict[str, list[str]]:
+    def _scan_requirements_for_extras(req_file_path: str, core=None, target_env: dict = None) -> dict[str, list[str]]:
         pip_e_root = getattr(core, 'pip_e_packages_root', None) if core else None
-        return RequirementsParser.parse_extras_map(req_file_path, pip_e_root=pip_e_root)
+        return RequirementsParser.parse_extras_map(req_file_path, pip_e_root=pip_e_root, target_env=target_env)
 
     # =========================================================================
     # --- ČÍTANIE A OVEROVANIE VERZIÍ BALÍČKOV NA DISKU ---
@@ -1516,28 +1552,37 @@ class AptLogic:
                 target_env = AptLogic._get_target_env(venv_path)
                 system_pkgs = set(state_data.get("system_packages") or [])
 
-                pamat_extras = AptLogic._scan_requirements_for_extras(req_file_path, core=core)
+                pamat_extras = AptLogic._scan_requirements_for_extras(req_file_path, core=core, target_env=target_env)
 
                 pip_e_root = getattr(core, 'pip_e_packages_root', '')
-                raw_requirements_map = RequirementsParser.parse_requirements(req_file_path, pip_e_root=pip_e_root) if os.path.exists(req_file_path) else {}
+                raw_requirements_map = RequirementsParser.parse_requirements(req_file_path, pip_e_root=pip_e_root, keep_markers=True) if os.path.exists(req_file_path) else {}
 
                 # =============================================================
                 # KROK 0: FILTROVANIE POŽIADAVIEK CEZ PEP 508 ENVIRONMENT MARKERY
                 # Do wanted_packages sa dostanú LEN tie, ktoré platia pre cieľový systém!
                 # =============================================================
+                # requirements_map: { norm_názov: [platný_riadok_1, platný_riadok_2, ...] } - nič sa neprepisuje
                 requirements_map = {}
-                for norm_pkg, req_line in raw_requirements_map.items():
-                    if RequirementsParser.is_marker_valid(req_line, target_env=target_env):
-                        requirements_map[norm_pkg] = req_line
-                    else:
-                        if log_callback:
-                            log_callback(AptLogic._tr(
-                                "apt_marker_skipped_env",
-                                "  ℹ️ Preskakujem požiadavku '{0}': podmienka prostredia ({1}) neplatí pre toto prostredie.",
-                                norm_pkg, req_line
-                            ))
+                for norm_pkg, req_lines in raw_requirements_map.items():
+                    for req_line in req_lines:
+                        if RequirementsParser.is_marker_valid(req_line, target_env=target_env):
+                            RequirementsParser._add_spec(requirements_map, norm_pkg, req_line)
+                        else:
+                            if log_callback:
+                                log_callback(AptLogic._tr(
+                                    "apt_marker_skipped_env",
+                                    "  ℹ️ Preskakujem požiadavku '{0}': podmienka prostredia ({1}) neplatí pre toto prostredie.",
+                                    norm_pkg, req_line
+                                ))
 
                 wanted_packages = set(requirements_map.keys())
+
+                # Plochý zoznam (názov, riadok) - každý platný riadok sa spracuje samostatne
+                requirements_lines = [
+                    (norm_pkg, req_line)
+                    for norm_pkg, req_lines in requirements_map.items()
+                    for req_line in req_lines
+                ]
 
                 cached_reqs = set(state_data.get("requirements_cache", []))
                 released_from_reqs = list(cached_reqs - wanted_packages)
@@ -1548,7 +1593,7 @@ class AptLogic:
                 missing_standard_args = []
                 missing_log_labels = []
 
-                for norm_pkg, req_line in requirements_map.items():
+                for norm_pkg, req_line in requirements_lines:
                     inst_ver = installed_versions.get(norm_pkg)
 
                     if req_line.startswith("-e "):
@@ -1597,11 +1642,14 @@ class AptLogic:
                         req_extras = RequirementsParser.extract_extras(req_line)
 
                         if not inst_ver:
-                            missing_log_labels.append(norm_pkg)
-                            missing_standard_args.append(req_line)
+                            if norm_pkg not in missing_log_labels:
+                                missing_log_labels.append(norm_pkg)
+                            if req_line not in missing_standard_args:
+                                missing_standard_args.append(req_line)
                         elif not RequirementsParser.is_satisfied(req_line, inst_ver, target_env=target_env):
                             missing_log_labels.append(f"{norm_pkg} (akt: {inst_ver} -> žiad: {req_line})")
-                            missing_standard_args.append(req_line)
+                            if req_line not in missing_standard_args:
+                                missing_standard_args.append(req_line)
                         elif req_extras:
                             # 3. KONTROLA EXTRAS: Verzia balíčka sedí, ale musíme overiť, či sú na disku a v stave aj jeho extras
                             req_bounds = set(state_data.get("requirements_extras_bound", {}).get(norm_pkg, []))
@@ -1616,7 +1664,8 @@ class AptLogic:
                             # Ak v požiadavkách pribudol extra, ktorý ešte nie je v JSON-e, alebo jeho pod-balíček chýba na disku:
                             if uncovered or (norm_pkg not in state_data.get("requirements_extras_bound", {})):
                                 missing_log_labels.append(f"{norm_pkg}[{', '.join(req_extras)}]")
-                                missing_standard_args.append(req_line)
+                                if req_line not in missing_standard_args:
+                                    missing_standard_args.append(req_line)
 
                 if released_from_reqs and log_callback:
                     log_callback(AptLogic._tr("apt_released_from_reqs", "  🔻 Uvoľnené zo súboru: {pkgs}", pkgs=', '.join(released_from_reqs)))
@@ -1752,7 +1801,7 @@ class AptLogic:
                 current_editable_bounds = AptLogic.load_editable_bounds(venv_path)
                 installed_editable_in_reqs = set()
 
-                for norm_pkg, req_line in requirements_map.items():
+                for norm_pkg, req_line in requirements_lines:
                     if req_line.startswith("-e "):
                         installed_editable_in_reqs.add(norm_pkg)
                         raw_path = req_line[3:].strip()
@@ -1786,7 +1835,8 @@ class AptLogic:
                             pkg_name=norm_pkg,
                             path=raw_path,
                             packages=deps,
-                            extras_bound=extras_bound_map
+                            extras_bound=extras_bound_map,
+                            pip_e_root=pip_e_root
                         )
                         if dropped_editable_deps:
                             released_from_reqs.extend(dropped_editable_deps)

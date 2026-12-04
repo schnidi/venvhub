@@ -28,6 +28,22 @@ class RequirementsParser:
         return normalized
 
     @staticmethod
+    def _add_spec(store: dict, name: str, spec: str) -> None:
+        """Pridá špecifikáciu do zoznamu pod daným názvom (bez prepisovania, bez duplicít)."""
+        if not name or not spec:
+            return
+        bucket = store.setdefault(name, [])
+        if spec not in bucket:
+            bucket.append(spec)
+
+    @staticmethod
+    def _merge_specs(target: dict, source: dict) -> None:
+        """Zlúči slovník {názov: [spec, ...]} do cieľového slovníka bez straty záznamov."""
+        for name, specs in source.items():
+            for spec in specs:
+                RequirementsParser._add_spec(target, name, spec)
+
+    @staticmethod
     def is_marker_valid(requirement_line: str, target_env: dict = None) -> bool:
         """
         Oddelí marker za bodkočiarkou a vyhodnotí ho voči cieľovému prostrediu.
@@ -296,11 +312,13 @@ class RequirementsParser:
         return packages
 
     @staticmethod
-    def parse_requirements(file_path: str, visited_files: set = None, depth: int = 0, base_dir: str = None, pip_e_root: str = None, target_env: dict = None) -> dict[str, str]:
+    def parse_requirements(file_path: str, visited_files: set = None, depth: int = 0, base_dir: str = None, pip_e_root: str = None, target_env: dict = None, keep_markers: bool = False) -> dict[str, list[str]]:
         """
-        Rekurzívne načíta requirements.txt a vráti požiadavky aj s verziami:
-        { 'normalizovaný_názov': 'celý_riadok_požiadavky' }
-        Ak je zadaný target_env, filtruje riadky okamžite pred pridaním do slovníka (rieši kolízie duplicít).
+        Rekurzívne načíta requirements.txt a vráti VŠETKY požiadavky aj s verziami a markermi:
+        { 'normalizovaný_názov': ['celý_riadok_1', 'celý_riadok_2', ...] }
+        Žiadny riadok sa neprepisuje - viac riadkov pre ten istý balík sa zachová v zozname.
+        Ak je zadaný target_env, filtruje riadky podľa markeru. Ak keep_markers=True,
+        marker sa nevyhodnocuje a zachovajú sa všetky riadky (vhodné pre uv/pip, ktoré markery vyhodnotia samy).
         """
         if depth > 50:
             return {}
@@ -369,15 +387,15 @@ class RequirementsParser:
                             current_dir = os.path.dirname(abs_path)
                             nested_abs_path = os.path.realpath(os.path.join(current_dir, nested_rel_path))
                             try:
-                                nested = RequirementsParser.parse_requirements(nested_abs_path, visited_files, depth + 1, base_dir, pip_e_root, target_env=target_env)
-                                requirements.update(nested)
+                                nested = RequirementsParser.parse_requirements(nested_abs_path, visited_files, depth + 1, base_dir, pip_e_root, target_env=target_env, keep_markers=keep_markers)
+                                RequirementsParser._merge_specs(requirements, nested)
                             except Exception:
                                 pass
                         continue
 
                     # KĽÚČOVÝ FILTER: Overenie markeru ešte PRED spracovaním riadku a vložením do slovníka!
                     # Týmto sa predíde prepísaniu kľúča pri dvoch verziách toho istého balíčka.
-                    if not RequirementsParser.is_marker_valid(line, target_env=target_env):
+                    if not keep_markers and not RequirementsParser.is_marker_valid(line, target_env=target_env):
                         continue
 
                     editable_match = re.match(r'^(?:-e\s+|--editable[\s=]+)(.+)$', line)
@@ -402,14 +420,14 @@ class RequirementsParser:
                                 if pkg_name:
                                     norm_name = RequirementsParser._normalize(pkg_name)
                                     safe_path = target_dir.replace('\\', '/')
-                                    requirements[norm_name] = f"-e {safe_path}"
+                                    RequirementsParser._add_spec(requirements, norm_name, f"-e {safe_path}")
                                     continue
 
                         fallback_name = os.path.basename(raw_target.rstrip('/\\'))
                         clean_cand = RequirementsParser._extract_package_name(fallback_name)
                         if clean_cand:
                             norm_name = RequirementsParser._normalize(clean_cand)
-                            requirements[norm_name] = line
+                            RequirementsParser._add_spec(requirements, norm_name, line)
                         continue
 
                     if line.startswith("-"):
@@ -419,7 +437,7 @@ class RequirementsParser:
                     if raw_name:
                         norm_name = RequirementsParser._normalize(raw_name)
                         if norm_name:
-                            requirements[norm_name] = line
+                            RequirementsParser._add_spec(requirements, norm_name, line)
 
         except Exception as e:
             print(f"[RequirementsParser] Chyba pri čítaní '{abs_path}': {e}")
@@ -486,10 +504,12 @@ class RequirementsParser:
         return True
 
     @staticmethod
-    def parse_specs(file_path: str, visited_files: set = None, depth: int = 0, base_dir: str = None, pip_e_root: str = None, target_env: dict = None) -> dict[str, str]:
+    def parse_specs(file_path: str, visited_files: set = None, depth: int = 0, base_dir: str = None, pip_e_root: str = None, target_env: dict = None, keep_markers: bool = False) -> dict[str, list[str]]:
         """
         Rekurzívne vyparsuje requirements.txt súbor a vráti mapu:
-        { normalizovaný_názov: plná_špecifikácia_balíčka }.
+        { normalizovaný_názov: [plná_špecifikácia_1, plná_špecifikácia_2, ...] }.
+        Žiadna špecifikácia sa neprepisuje. Ak keep_markers=True, marker sa nevyhodnocuje
+        a zachovajú sa všetky riadky.
         """
         if depth > 50:
             print(f"[RequirementsParser] Varovanie: Prekročená max. hĺbka rekurzie (50) pri '{file_path}'.")
@@ -569,14 +589,14 @@ class RequirementsParser:
                             nested_abs_path = os.path.realpath(os.path.join(current_dir, nested_rel_path))
 
                             try:
-                                nested_specs = RequirementsParser.parse_specs(nested_abs_path, visited_files, depth + 1, base_dir, pip_e_root, target_env=target_env)
-                                specs.update(nested_specs)
+                                nested_specs = RequirementsParser.parse_specs(nested_abs_path, visited_files, depth + 1, base_dir, pip_e_root, target_env=target_env, keep_markers=keep_markers)
+                                RequirementsParser._merge_specs(specs, nested_specs)
                             except Exception as e:
                                 print(f"[RequirementsParser] Varovanie: Zlyhalo spracovanie '{nested_abs_path}': {e}")
                         continue
 
                     # Overenie markeru: Ak neplatí pre cieľové prostredie, riadok zahodíme
-                    if not RequirementsParser.is_marker_valid(line, target_env=target_env):
+                    if not keep_markers and not RequirementsParser.is_marker_valid(line, target_env=target_env):
                         continue
 
                     editable_match = re.match(r'^(?:-e\s+|--editable[\s=]+)(.+)$', line)
@@ -604,7 +624,7 @@ class RequirementsParser:
                                     normalized = RequirementsParser._normalize(pkg_name)
                                     if normalized:
                                         safe_path = target_dir.replace('\\', '/')
-                                        specs[normalized] = f"-e {safe_path}"
+                                        RequirementsParser._add_spec(specs, normalized, f"-e {safe_path}")
                                         continue
 
                             fallback_name = os.path.basename(raw_target.rstrip('/\\'))
@@ -613,7 +633,7 @@ class RequirementsParser:
                                 if clean_cand:
                                     normalized = RequirementsParser._normalize(clean_cand)
                                     if normalized:
-                                        specs[normalized] = line
+                                        RequirementsParser._add_spec(specs, normalized, line)
                                         continue
 
                         line = raw_target
@@ -625,7 +645,7 @@ class RequirementsParser:
                     if raw_name:
                         normalized_name = RequirementsParser._normalize(raw_name)
                         if normalized_name:
-                            specs[normalized_name] = line
+                            RequirementsParser._add_spec(specs, normalized_name, line)
 
         except Exception as e:
             print(f"[RequirementsParser] Chyba pri čítaní '{abs_path}': {e}")
@@ -696,7 +716,7 @@ class RequirementsParser:
             try:
                 reqs_map = RequirementsParser.parse_requirements(inner_req)
                 if reqs_map:
-                    return list(reqs_map.values())
+                    return [spec for specs in reqs_map.values() for spec in specs]
             except Exception:
                 pass
 
@@ -728,6 +748,7 @@ class RequirementsParser:
         if os.path.isfile(setup_py):
             try:
                 with open(setup_py, "r", encoding="utf-8", errors="replace") as f:
+                    content = f.read()
                     deps = RequirementsParser._extract_bracket_list(content, "install_requires")
                     if deps:
                         return deps
@@ -737,14 +758,18 @@ class RequirementsParser:
         return []
 
     @staticmethod
-    def parse_extras_map(file_path: str, pip_e_root: str = None, target_env: dict = None) -> dict[str, list[str]]:
+    def parse_extras_map(file_path: str, pip_e_root: str = None, target_env: dict = None, keep_markers: bool = False) -> dict[str, list[str]]:
         """Vráti mapu {rodič: [extra1, extra2]} využitím existujúceho parsera s voliteľným target_env."""
         extras_map = {}
         if not file_path or not os.path.isfile(file_path):
             return extras_map
-        reqs = RequirementsParser.parse_requirements(file_path, pip_e_root=pip_e_root, target_env=target_env)
-        for norm_name, full_spec in reqs.items():
-            exts = RequirementsParser.extract_extras(full_spec)
+        reqs = RequirementsParser.parse_requirements(file_path, pip_e_root=pip_e_root, target_env=target_env, keep_markers=keep_markers)
+        for norm_name, full_specs in reqs.items():
+            exts = []
+            for full_spec in full_specs:
+                for ext in RequirementsParser.extract_extras(full_spec):
+                    if ext not in exts:
+                        exts.append(ext)
             if exts:
                 extras_map[norm_name] = exts
         return extras_map

@@ -245,6 +245,7 @@ QTextEdit {
 #PipManagerWindow, 
 #VenvTreeWindow, 
 #PipEWindow, 
+#LinkerActionLogDialog,
 #AboutDialog, 
 #ProgressDialog, 
 #MasterManager, 

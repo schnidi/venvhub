@@ -4,6 +4,7 @@ Univerzálna titulková lišta, ktorú používajú okná v aplikácii.
 """
 
 import os
+import weakref
 from PyQt6.QtWidgets import QWidget
 from PyQt6 import uic
 from PyQt6.QtCore import Qt, QSize, QUrl
@@ -20,42 +21,106 @@ class CustomTitleBar(QWidget):
 
     def __init__(self, parent):
         super().__init__(parent)
-        self.parent_window = parent
+        self._parent_ref = weakref.ref(parent) if parent is not None else None
+        self._is_destroyed = False
+        self.old_pos = None
 
         uic.loadUi(Paths.get_ui_file_path("custom_title_bar.ui"), self)
         self.lbl_icon.setScaledContents(False)
-        self.old_pos = None
 
-        if hasattr(self, 'btn_update_github'):
+        if hasattr(self, "btn_update_github"):
             self.btn_update_github.hide()
 
         self.connect_signals()
         self.setup_from_parent()
 
-        if self.parent_window and hasattr(self.parent_window, 'windowTitleChanged'):
-            self.parent_window.windowTitleChanged.connect(self.lbl_title.setText)
+        if parent is not None and hasattr(parent, "windowTitleChanged"):
+            parent.windowTitleChanged.connect(self._on_parent_title_changed)
 
         self.refresh_update_button()
-        LanguageManager.connect_language_changed(self.retranslate_ui)
+
+        # Použitie weakref pre globálny signál jazyka: nebráni uvoľneniu okna
+        # a automaticky sa odpojí pri zániku CustomTitleBar.
+        self_ref = weakref.ref(self)
+
+        def _on_language_changed(lang_code: str = None):
+            bar = self_ref()
+            if bar is None or bar._is_destroyed:
+                LanguageManager.disconnect_language_changed(_on_language_changed)
+                return
+            try:
+                bar.retranslate_ui(lang_code)
+            except RuntimeError:
+                bar._is_destroyed = True
+                LanguageManager.disconnect_language_changed(_on_language_changed)
+
+        self._lang_callback = _on_language_changed
+        LanguageManager.connect_language_changed(self._lang_callback)
+
+        def _on_destroyed(*_args):
+            LanguageManager.disconnect_language_changed(_on_language_changed)
+
+        self.destroyed.connect(_on_destroyed)
+
+    @property
+    def parent_window(self):
+        return self._parent_ref() if self._parent_ref is not None else None
+
+    def cleanup(self):
+        """Bezpečne odpojí signály pri zatváraní okna."""
+        if self._is_destroyed:
+            return
+        self._is_destroyed = True
+
+        if getattr(self, "_lang_callback", None) is not None:
+            LanguageManager.disconnect_language_changed(self._lang_callback)
+            self._lang_callback = None
+
+        parent = self.parent_window
+        if parent is not None and hasattr(parent, "windowTitleChanged"):
+            try:
+                parent.windowTitleChanged.disconnect(self._on_parent_title_changed)
+            except (TypeError, RuntimeError):
+                pass
+
+    def _on_parent_title_changed(self, title: str):
+        if self._is_destroyed:
+            return
+        try:
+            self.lbl_title.setText(title)
+        except RuntimeError:
+            self._is_destroyed = True
 
     def connect_signals(self):
-        """Prepojenie tlačidiel lišty s funkciami rodičovského okna."""
-        self.btn_minimize.clicked.connect(self.parent_window.showMinimized)
+        """Prepojenie tlačidiel lišty bez priamej cyklickej väzby na rodiča."""
+        self.btn_minimize.clicked.connect(self._on_minimize_clicked)
         self.btn_maximize.clicked.connect(self.toggle_maximize_restore)
-        self.btn_close.clicked.connect(self.parent_window.close)
+        self.btn_close.clicked.connect(self._on_close_clicked)
         self.btn_about.clicked.connect(self.show_about_dialog)
 
-        if hasattr(self, 'btn_update_github'):
+        if hasattr(self, "btn_update_github"):
             self.btn_update_github.clicked.connect(self.open_update_url)
 
+    def _on_minimize_clicked(self):
+        parent = self.parent_window
+        if parent is not None:
+            parent.showMinimized()
+
+    def _on_close_clicked(self):
+        parent = self.parent_window
+        if parent is not None:
+            parent.close()
+
     def set_title(self, text: str):
-        """Priame manuálne nastavenie textu do lišty (Stará metóda)."""
-        self.lbl_title.setText(text)
+        """Priame manuálne nastavenie textu do lišty."""
+        if not self._is_destroyed:
+            self.lbl_title.setText(text)
 
     def setup_from_parent(self):
         """Prevezme titulok a ikony pre panel z rodičovského okna."""
-        if self.parent_window and self.parent_window.windowTitle():
-            self.lbl_title.setText(self.parent_window.windowTitle())
+        parent = self.parent_window
+        if parent is not None and parent.windowTitle():
+            self.lbl_title.setText(parent.windowTitle())
 
         icon_path = Paths.get_icon_path("app.ico")
         if os.path.exists(icon_path):
@@ -68,22 +133,26 @@ class CustomTitleBar(QWidget):
             self.lbl_icon.hide()
 
         about_icon_path = Paths.get_icon_path("about.svg")
-        if os.path.exists(about_icon_path) and hasattr(self, 'btn_about'):
+        if os.path.exists(about_icon_path) and hasattr(self, "btn_about"):
             self.btn_about.setIcon(QIcon(about_icon_path))
             self.btn_about.setIconSize(QSize(18, 18))
 
     def retranslate_ui(self, lang_code: str = None):
         """Znovu nastaví preložiteľné texty titulkovej lišty po zmene jazyka."""
+        if self._is_destroyed:
+            return
+
         LanguageManager.translate_ui(self)
 
-        if self.parent_window and self.parent_window.windowTitle():
-            self.lbl_title.setText(self.parent_window.windowTitle())
+        parent = self.parent_window
+        if parent is not None and parent.windowTitle():
+            self.lbl_title.setText(parent.windowTitle())
 
         self.refresh_update_button()
 
     def refresh_update_button(self):
         """Prečíta stav aktualizácie priamo z pamäte (GitHubUpdate) a nastaví UI."""
-        if not hasattr(self, 'btn_update_github'):
+        if self._is_destroyed or not hasattr(self, "btn_update_github"):
             return
 
         has_update = GitHubUpdate.get_status()
@@ -98,14 +167,19 @@ class CustomTitleBar(QWidget):
         QDesktopServices.openUrl(QUrl(url_str))
 
     def show_about_dialog(self):
-        AboutLogic.show_about_dialog(self.parent_window)
+        parent = self.parent_window
+        if parent is not None:
+            AboutLogic.show_about_dialog(parent)
 
     def toggle_maximize_restore(self):
-        if self.parent_window.isMaximized():
-            self.parent_window.showNormal()
+        parent = self.parent_window
+        if parent is None:
+            return
+        if parent.isMaximized():
+            parent.showNormal()
             self.btn_maximize.setText("🗖")
         else:
-            self.parent_window.showMaximized()
+            parent.showMaximized()
             self.btn_maximize.setText("🗗")
 
     def mousePressEvent(self, event):
@@ -113,11 +187,12 @@ class CustomTitleBar(QWidget):
             self.old_pos = event.globalPosition().toPoint()
 
     def mouseMoveEvent(self, event):
-        if self.old_pos and not self.parent_window.isMaximized():
+        parent = self.parent_window
+        if self.old_pos and parent is not None and not parent.isMaximized():
             delta = event.globalPosition().toPoint() - self.old_pos
-            self.parent_window.move(
-                self.parent_window.x() + delta.x(),
-                self.parent_window.y() + delta.y()
+            parent.move(
+                parent.x() + delta.x(),
+                parent.y() + delta.y(),
             )
             self.old_pos = event.globalPosition().toPoint()
 

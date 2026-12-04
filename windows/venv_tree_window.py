@@ -79,7 +79,6 @@ def _format_owner(owner: str) -> str:
     if not owner or owner == "-":
         return "-"
     
-    # Rozpoznanie typov vlastníkov
     if "Systémový balíček" in owner or "System package" in owner:
         return _tr("tree_owner_system", "Systémový balíček")
     if "Manuálne (explicit)" in owner or "Manual (explicit)" in owner:
@@ -225,7 +224,6 @@ class VenvTreeWindow(QDialog):
         self.btn_refresh.setCursor(Qt.CursorShape.PointingHandCursor)
         top_bar.addWidget(self.btn_refresh)
 
-        # PRIDANÉ: Tlačidlo pre export do pyproject.toml
         self.btn_export_toml = QPushButton()
         self.btn_export_toml.setCursor(Qt.CursorShape.PointingHandCursor)
         top_bar.addWidget(self.btn_export_toml)
@@ -476,13 +474,14 @@ class VenvTreeWindow(QDialog):
     def _create_tree_item(self, node: dict) -> QTreeWidgetItem:
         node_type = node.get("node_type", "package")
         name = node.get("name", "")
+        norm_name = node.get("normalized_name", "")
         version = node.get("version", "")
         circular = node.get("circular", False)
         is_extra = node.get("is_extra", False)
         extra_parent = node.get("extra_parent", "")
+        extra_tag = node.get("extra_tag", "")
         deps_count = len(node.get("dependencies", []))
 
-        # Dynamický preklad stĺpca vlastník
         raw_req = node.get("required_by_text", "-")
         req_by_text = ", ".join([_format_owner(p.strip()) for p in raw_req.split(",")]) if raw_req != "-" else "-"
 
@@ -500,7 +499,9 @@ class VenvTreeWindow(QDialog):
             type_label = "pip -e"
             color_hex = "#e67e22"
         elif is_extra:
-            title_text = f"➕ {name} (v{version}) [extra: {extra_parent}]"
+            # Presné zobrazenie extra dieťaťa: ➕ PySocks (v1.7.1) [extra: socks pre requests]
+            tag_info = f"{extra_tag} pre {extra_parent}" if extra_tag else extra_parent
+            title_text = f"➕ {name} (v{version}) [extra: {tag_info}]"
             type_label = _tr("tree_type_extra", "Viazané Extra")
             color_hex = "#f39c12"
         else:
@@ -518,11 +519,17 @@ class VenvTreeWindow(QDialog):
             req_by_text
         ])
 
-        # PRIDANÉ: Checkboxy pre jednotlivé balíčky (predvolene zaškrtnuté Explicit balíčky)
-        if node_type == "package":
+        if node_type in ("package", "editable_project"):
             item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-            is_explicit = node.get("is_explicit", False)
-            item.setCheckState(0, Qt.CheckState.Checked if is_explicit else Qt.CheckState.Unchecked)
+            flat_info = self.master_data.get("flat_index", {}).get(norm_name, {}) if self.master_data else {}
+            
+            is_req = node.get("is_requirement") or flat_info.get("is_requirement", False)
+            is_exp = node.get("is_explicit") or flat_info.get("is_explicit", False)
+            is_edit = (node_type == "editable_project") or flat_info.get("is_editable", False)
+            
+            # Zaškrtnuté sú všetky vlastnené balíčky projektu (nie samotné viazané extra deti)
+            is_checked = (is_req or is_exp or is_edit) and not is_extra
+            item.setCheckState(0, Qt.CheckState.Checked if is_checked else Qt.CheckState.Unchecked)
 
         item.setData(0, Qt.ItemDataRole.UserRole, node)
         item.setForeground(1, QColor(color_hex))
@@ -550,7 +557,6 @@ class VenvTreeWindow(QDialog):
         norm_name = node.get("normalized_name", "")
         flat_info = self.master_data.get("flat_index", {}).get(norm_name, {})
 
-        # --- A. Kliknutie na skupinu (Dynamický preklad názvu aj popisu) ---
         if node_type == "group":
             group_name, group_summary = _get_group_info(node)
             html = f"""
@@ -562,7 +568,6 @@ class VenvTreeWindow(QDialog):
             self.txt_detail.setHtml(html)
             return
 
-        # --- B. Linker modul ---
         if node_type == "linker_module":
             deps = [d.get("name", "") for d in node.get("dependencies", [])]
             deps_str = ", ".join(deps) if deps else _tr("tree_detail_none", "Žiadne")
@@ -577,7 +582,6 @@ class VenvTreeWindow(QDialog):
             self.txt_detail.setHtml(html)
             return
 
-        # --- C. Editovateľný projekt ---
         if node_type == "editable_project":
             deps = [d.get("name", "") for d in node.get("dependencies", [])]
             deps_str = ", ".join(deps) if deps else _tr("tree_detail_none", "Žiadne")
@@ -593,12 +597,17 @@ class VenvTreeWindow(QDialog):
             self.txt_detail.setHtml(html)
             return
 
-        # --- D. Balíček ---
-        name = flat_info.get("name", node.get("name", norm_name))
+        # --- D. Balíček (Štandardný alebo Viazané Extra) ---
+        raw_name = flat_info.get("name", node.get("name", norm_name))
+        display_name = flat_info.get("display_name", raw_name)
         version = flat_info.get("version", node.get("version", _tr("tree_detail_unknown", "neznáma")))
         license_str = flat_info.get("license") or _tr("tree_detail_unknown", "Neznáma")
         summary = flat_info.get("summary") or _tr("tree_detail_no_desc", "Bez popisu.")
         homepage = flat_info.get("homepage", "")
+
+        is_extra = node.get("is_extra", False) or flat_info.get("is_bound_extra_child", False)
+        extra_parent = node.get("extra_parent") or flat_info.get("extra_parent", "")
+        extra_tag = node.get("extra_tag") or flat_info.get("extra_tag", "extra")
 
         owners = flat_info.get("owners", node.get("owners", []))
         owners_html = ""
@@ -618,18 +627,40 @@ class VenvTreeWindow(QDialog):
         requires = flat_info.get("requires", [])
         requires_str = ", ".join(requires) if requires else _tr("tree_detail_no_deps", "Žiadne (nemá podzávislosti)")
 
-        extras = flat_info.get("extras_bound", [])
-        extras_str = ", ".join(extras) if extras else _tr("tree_detail_none", "Žiadne")
+        extras_bound = flat_info.get("extras_bound", [])
+        extras_tags = flat_info.get("extras_tags", [])
 
-        extra_badge = ""
-        if node.get("is_extra"):
-            extra_badge = f"<p style='color: #f39c12; font-weight: bold;'>{_tr('tree_detail_bound_extra_for', '➕ Viazané Extra pre balíček: {parent}', parent=node.get('extra_parent'))}</p>"
+        # Správne dynamické záhlavie a popis podľa toho, či je to Extra dieťa alebo rodič
+        if is_extra:
+            title_header = f'<h3 style="color: #f39c12; margin-bottom: 2px;">➕ {raw_name} (Viazané Extra)</h3>'
+            extra_status_block = f"""
+            <p style='color: #f39c12; font-weight: bold; background-color: #2b2210; padding: 6px; border-left: 3px solid #f39c12;'>
+                🔗 Viazané extra [{extra_tag}] vyžiadané rodičom: <span style="color: #ffffff;">{extra_parent}</span>
+            </p>
+            """
+            extras_section = ""
+        else:
+            title_header = f'<h3 style="color: #ffffff; margin-bottom: 2px;">📦 {display_name}</h3>'
+            extra_status_block = ""
+            if extras_bound:
+                tags_str = f"[{', '.join(extras_tags)}]" if extras_tags else ""
+                kids_str = ", ".join(extras_bound)
+                extras_section = f"""
+                <p><b>➕ Naviazané Extras {tags_str} ({len(extras_bound)}):</b><br>
+                <span style="color: #f39c12; font-weight: bold;">{kids_str}</span></p>
+                <hr style="border: 0; border-top: 1px solid #333333;">
+                """
+            else:
+                extras_section = f"""
+                <p><b>➕ Naviazané Extras:</b> <span style="color: #888888;">Žiadne</span></p>
+                <hr style="border: 0; border-top: 1px solid #333333;">
+                """
 
         html = f"""
-        <h3 style="color: #ffffff; margin-bottom: 2px;">📦 {name}</h3>
+        {title_header}
         <p style="color: #888888; font-size: 11px; margin-top: 0;">{_tr('tree_detail_installed_ver', 'Nainštalovaná verzia:')} <b>v{version}</b></p>
         
-        {extra_badge}
+        {extra_status_block}
 
         <hr style="border: 0; border-top: 1px solid #333333;">
         
@@ -643,10 +674,7 @@ class VenvTreeWindow(QDialog):
         <p><b>{_tr('tree_detail_what_requires', '📤 Tento balíček vyžaduje ({count}):', count=len(requires))}</b><br>
         <span style="color: #2ecc71;">{requires_str}</span></p>
 
-        <p><b>{_tr('tree_detail_bound_extras', '➕ Naviazané Extras ({count}):', count=len(extras))}</b><br>
-        <span style="color: #f39c12;">{extras_str}</span></p>
-
-        <hr style="border: 0; border-top: 1px solid #333333;">
+        {extras_section}
 
         <p><b>{_tr('tree_detail_license', 'Licencia:')}</b> {license_str}</p>
         <p><b>{_tr('tree_detail_desc', 'Popis:')}</b><br>{summary}</p>
@@ -660,10 +688,6 @@ class VenvTreeWindow(QDialog):
 
         self.txt_detail.setHtml(html)
 
-    # =========================================================================
-    # PRIDANÉ: OBSLUHA TLAČIDLA PRE EXPORT DO TOML
-    # =========================================================================
-
     def on_export_toml_clicked(self):
         """
         Zozbiera označené balíčky z checkboxov v strome a vygeneruje pyproject.toml.
@@ -672,14 +696,14 @@ class VenvTreeWindow(QDialog):
         if not self.master_data:
             return
 
-        # 1. Zozbierame označené balíčky z checkboxov
+        # 1. Zozbierame označené balíčky z checkboxov (package aj editable_project)
         checked_pkgs = []
         it = QTreeWidgetItemIterator(self.tree_widget)
         while it.value():
             tree_item = it.value()
             if tree_item.checkState(0) == Qt.CheckState.Checked:
                 nd = tree_item.data(0, Qt.ItemDataRole.UserRole)
-                if isinstance(nd, dict) and nd.get("node_type") == "package":
+                if isinstance(nd, dict):
                     p_norm = nd.get("normalized_name")
                     if p_norm and p_norm not in checked_pkgs:
                         checked_pkgs.append(p_norm)
@@ -698,7 +722,7 @@ class VenvTreeWindow(QDialog):
 
         target_toml = os.path.join(project_path, "pyproject.toml")
 
-        # 3. Spustíme export cez ReqTomlService s UŽ EXISTUJÚCIM master_data
+        # 3. Spustíme export cez ReqTomlService s master_data
         status, result_path_or_err, count = ReqTomlService.export_to_toml(
             venv_path=self.venv_path,
             target_file_path=target_toml,

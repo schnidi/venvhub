@@ -318,7 +318,8 @@ class ProjectCore:
             del self.multi_groups[k]
 
     def save_config(self):
-        """Uloží nastavenia do JSON súboru. V Portable režime zakóduje cesty do UUID formátu."""
+        """Uloží nastavenia do JSON súboru. V Portable režime zakóduje cesty do UUID formátu.
+        ZACHOVÁVA existujúce cudzie sekcie (napr. 'security'), aby ich nepremazal!"""
         if self._active_project and self._active_project not in self.project_data:
             self.project_data[self._active_project] = {}
 
@@ -358,7 +359,7 @@ class ProjectCore:
                     s_members.append(new_m)
                 s_multi_groups[g_name] = s_members
 
-        data = {
+        core_data = {
             "projects_root": s_projects_root,
             "venv_hub_root": s_venv_hub_root,
             "local_packages_root": s_local_packages_root,
@@ -382,9 +383,24 @@ class ProjectCore:
         }
         
         config_path = Paths.get_config_file_path()
+        
+        # 1. Najprv načítame existujúci JSON z disku, aby sme neprišli o 'security' a iné moduly
+        merged_data = {}
+        if os.path.exists(config_path):
+            try:
+                with open(config_path, 'r', encoding='utf-8') as f:
+                    merged_data = json.load(f)
+            except Exception:
+                merged_data = {}
+
+        # 2. Zlúčime dáta jadra (jadro prepíše svoje kľúče, ale 'security' zostane nedotknuté!)
+        merged_data.update(core_data)
+        
+        # 3. Bezpečne zapíšeme celý zlúčený súbor
         try:
             with open(config_path, 'w', encoding='utf-8') as f:
-                json.dump(data, f, indent=4, ensure_ascii=False)
+                json.dump(merged_data, f, indent=4, ensure_ascii=False)
+            self.cfg = merged_data
         except Exception as e:
             print(f"CHYBA pri ukladaní konfigurácie: {e}")
 

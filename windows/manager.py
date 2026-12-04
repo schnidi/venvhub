@@ -6,26 +6,35 @@
 #-------------------------------------------------------------------------------
 
 import os
-from PyQt6.QtWidgets import (QWidget, QFileDialog, QTableWidgetItem, QHeaderView, 
-                             QTextEdit, QTreeWidgetItem, QInputDialog,
-                             QMessageBox, QTreeWidgetItemIterator, QMenu)
+from PyQt6.QtWidgets import (
+    QApplication,
+    QWidget,
+    QFileDialog,
+    QTableWidgetItem,
+    QHeaderView,
+    QTextEdit,
+    QTreeWidgetItem,
+    QInputDialog,
+    QMessageBox,
+    QTreeWidgetItemIterator,
+    QMenu,
+)
 from PyQt6 import uic
-from PyQt6.QtCore import pyqtSignal, Qt
+from PyQt6.QtCore import pyqtSignal, Qt, QTimer
 
 from core._path import Paths
 from core.core_bridge import CoreBridge
 
-
 from core.logic.button.manager.create import CreateVenvHandler
 from core.logic.button.manager.activate import ActivateHandler
 from core.logic.button.manager.delete import DeleteHandler
-from core.logic.button.manager.row_actions import RowActionHandler 
+from core.logic.button.manager.row_actions import RowActionHandler
 from core.logic.pip_manager import PipManager
 
 from windows.pip_manager_window import PipManagerWindow
 from core.logic.button.manager.clone import CloneHandler
 from core.logic.skin_manager import SkinManager
-from windows.builder_window import BuilderWindow 
+from windows.builder_window import BuilderWindow
 
 from windows.custom_title_bar import CustomTitleBar
 from core.logic.button.manager.py_launcher import ScriptLauncherHandler
@@ -44,6 +53,8 @@ from core.logic.box.ide_settings import IDESettingsHandler
 
 from windows.custom_message_box import CustomMessageBox
 from windows.venv_tree_window import VenvTreeWindow
+from windows.package_security_audit import PackageSecurityAuditDialog
+from windows.security_window import SecurityWindow
 
 
 class MasterManager(QWidget):
@@ -57,7 +68,8 @@ class MasterManager(QWidget):
     def __init__(self, core):
         super().__init__()
         self.core = core
-        
+        self._is_shutting_down = False
+
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         uic.loadUi(Paths.get_ui_file_path("manager.ui"), self)
@@ -69,76 +81,149 @@ class MasterManager(QWidget):
         self.table_group_members.setObjectName("table_group_members")
         self.table_group_members.setColumnCount(3)
         parent_layout.replaceWidget(old_table, self.table_group_members)
+        old_table.hide()
         old_table.deleteLater()
 
         self.pip_window = None
-        self.local_pkg_window = None 
+        self.local_pkg_window = None
         self.pip_e_window = None
-        self.vscode_user_window = None 
+        self.vscode_user_window = None
         self.venv_tree_window = None
-        
+        self.sec_audit_window = None
+        self._snapshot_window = None
+
         self.title_bar = CustomTitleBar(self)
         self.title_bar_layout.addWidget(self.title_bar)
-        
+
         self.main_layout_manager.setContentsMargins(1, 1, 1, 1)
-        self.setWindowTitle(CoreBridge.translate("manager_window_title", "VenvHub Pro - Správca")) 
-        
+        self.setWindowTitle(CoreBridge.translate("manager_window_title", "VenvHub Pro - Správca"))
+
         self.selected_venv_path = None
-        
+
         self.py_list = []
         self.refresh_python_combo()
-        
-        if not hasattr(self, 'log_output'):
+
+        if not hasattr(self, "log_output"):
             self.log_output = QTextEdit(self)
             self.log_output.setReadOnly(True)
             self.main_layout.addWidget(self.log_output)
-            
+
         self.setup_table_style()
         self.init_connections()
         self.setup_multi_run_tab()
 
         self.builder_window = BuilderWindow(self.core, self)
         self.builder_v_layout.addWidget(self.builder_window)
-        
+
         self.python_ver_window = PythonVerWindow(self)
         self.local_python_v_layout.addWidget(self.python_ver_window)
 
         # Inicializácia a vloženie AutostartWindow
         self.autostart_window = AutostartWindow(self.core, self)
         self.container_v_layout.addWidget(self.autostart_window)
-        
+
         self.config_changed.connect(self.autostart_window.sync_with_core)
 
+        self.security_window = SecurityWindow(self.core, self)
+        self.settings_v_layout.insertWidget(self.settings_v_layout.count() - 1, self.security_window)
+
+        
         # Pasívny listener pre zmenu stavu IDE v riadkoch tabuľky
         IDESettingsHandler.connect_ide_changed(self.on_ide_state_changed)
-        
+
+        app = QApplication.instance()
+        if app is not None:
+            app.aboutToQuit.connect(self._final_shutdown)
+
         self.retranslate_ui()
         self.refresh_ui_from_config()
         WindowLocation.restore_position(self, "manager_window")
 
     def on_ide_state_changed(self, payload=None):
         """Aktualizuje ikony a stavy tlačidiel editora vo všetkých riadkoch tabuľky venvov."""
+        if self._is_shutting_down:
+            return
         for row in range(self.table_venvs.rowCount()):
             act = self.table_venvs.cellWidget(row, 3)
-            if act and hasattr(act, 'btn_vscode'):
+            if act and hasattr(act, "btn_vscode"):
                 IDESettingsHandler.apply_ide_button_state(act.btn_vscode, self.core)
 
-    def closeEvent(self, event):
-        """Uloží pozíciu okna a odpojí odber stavu IDE."""
-        WindowLocation.save_position(self, "manager_window")
+    def _close_auxiliary_windows(self):
+        """Bezpečne zatvorí dočasné podokná pri skrytí alebo vypnutí Správcu."""
+        for attr in (
+            "pip_window",
+            "local_pkg_window",
+            "pip_e_window",
+            "vscode_user_window",
+            "venv_tree_window",
+            "sec_audit_window",
+            "_snapshot_window",
+        ):
+            win = getattr(self, attr, None)
+            if win is not None:
+                try:
+                    if win.close():
+                        setattr(self, attr, None)
+                except RuntimeError:
+                    setattr(self, attr, None)
+
+    def _final_shutdown(self):
+        """Úplné uvoľnenie spojení a vlákien pri vypínaní celej aplikácie."""
+        if self._is_shutting_down:
+            return
+        self._is_shutting_down = True
+
+        self._close_auxiliary_windows()
         IDESettingsHandler.disconnect_ide_changed(self.on_ide_state_changed)
+
+        if hasattr(self, "python_ver_window") and self.python_ver_window is not None:
+            self.python_ver_window.cleanup()
+
+        if hasattr(self, "title_bar") and self.title_bar is not None:
+            self.title_bar.cleanup()
+
+        if hasattr(self, "autostart_window") and self.autostart_window is not None:
+            try:
+                self.config_changed.disconnect(self.autostart_window.sync_with_core)
+            except (TypeError, RuntimeError):
+                pass
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if not self._is_shutting_down:
+            self.on_ide_state_changed()
+
+    def closeEvent(self, event):
+        """
+        Uloží pozíciu okna a zatvorí dočasné podokná.
+        Keďže OpenManagerHandler drží MasterManager ako opakovane zobrazované okno,
+        trvalé spojenia odpájame až pri vypnutí celej aplikácie.
+        """
+        WindowLocation.save_position(self, "manager_window")
+        self._close_auxiliary_windows()
+
+        if hasattr(self, "python_ver_window") and self.python_ver_window is not None:
+            self.python_ver_window._stop_check_thread()
+
+        app = QApplication.instance()
+        if app is not None and app.closingDown():
+            self._final_shutdown()
+
         event.accept()
 
     def retranslate_ui(self):
         """Preloží všetky textové prvky okna cez CoreBridge."""
+        if self._is_shutting_down:
+            return
+
         CoreBridge.translate_window(self)
-        
+
         title_text = CoreBridge.translate("manager_window_title", "VenvHub Pro - Správca")
         self.setWindowTitle(title_text)
-        
-        if hasattr(self, 'title_bar') and self.title_bar:
+
+        if hasattr(self, "title_bar") and self.title_bar:
             self.title_bar.lbl_title.setText(title_text)
-        
+
         self.tab_widget.setTabText(0, CoreBridge.translate("tab_venvs", "Správa Venvs"))
         self.tab_widget.setTabText(1, CoreBridge.translate("tab_multi", "Hromadné Spúšťanie (Multi-run)"))
         self.tab_widget.setTabText(2, CoreBridge.translate("tab_container", "Kontajner / Autostart"))
@@ -146,14 +231,15 @@ class MasterManager(QWidget):
         self.tab_widget.setTabText(4, CoreBridge.translate("tab_builder", "PyInstaller Builder"))
         self.tab_widget.setTabText(5, CoreBridge.translate("tab_local_python", "Local Python"))
 
-        if hasattr(self, 'autostart_window') and self.autostart_window:
+        if hasattr(self, "autostart_window") and self.autostart_window:
             self.autostart_window.retranslate_ui()
+
         
-        if hasattr(self, 'lbl_manager_script'):
+        if hasattr(self, "lbl_manager_script"):
             self.lbl_manager_script.setText(CoreBridge.translate("lbl_manager_script", "Spúšťací skript:"))
-        if hasattr(self, 'edit_manager_script'):
+        if hasattr(self, "edit_manager_script"):
             self.edit_manager_script.setPlaceholderText(CoreBridge.translate("ph_manager_script", "napr. main.py"))
-        
+
         self.table_venvs.horizontalHeaderItem(0).setText(CoreBridge.translate("col_venv_name_1", "Názov venv"))
         self.table_venvs.horizontalHeaderItem(1).setText(CoreBridge.translate("col_version", "Verzia"))
         self.table_venvs.horizontalHeaderItem(2).setText(CoreBridge.translate("col_status", "Stav"))
@@ -164,57 +250,67 @@ class MasterManager(QWidget):
         self.group_multi_available.setTitle(CoreBridge.translate("group_multi_available", "Dostupné projekty"))
         self.btn_save_group.setText(CoreBridge.translate("btn_save_group", "Uložiť zmeny v skupine"))
         self.tree_all_projects.headerItem().setText(0, CoreBridge.translate("col_project_venv", "Projekt / Venv"))
-        
-        if not self.table_group_members.horizontalHeaderItem(0): 
+
+        if not self.table_group_members.horizontalHeaderItem(0):
             self.table_group_members.setHorizontalHeaderLabels(["", "", ""])
         self.table_group_members.horizontalHeaderItem(0).setText(CoreBridge.translate("col_project", "Projekt"))
         self.table_group_members.horizontalHeaderItem(1).setText(CoreBridge.translate("col_venv_name", "Venv"))
         self.table_group_members.horizontalHeaderItem(2).setText(CoreBridge.translate("col_script", "Spúšťací skript"))
-        
+
         current_group_item = self.list_multi_groups.currentItem()
         if current_group_item:
             group_name = current_group_item.text()
-            self.group_multi_members.setTitle(CoreBridge.translate("fmt_group_members", "Členovia skupiny: {0}").format(group_name))
+            self.group_multi_members.setTitle(
+                CoreBridge.translate("fmt_group_members", "Členovia skupiny: {0}").format(group_name)
+            )
         else:
             self.group_multi_members.setTitle(CoreBridge.translate("fmt_group_members_none", "Členovia skupiny: ---"))
 
         self.group_paths.setTitle(CoreBridge.translate("group_paths", "Základné cesty"))
-        if hasattr(self, 'lbl_pip_e_pkg'):
+        if hasattr(self, "lbl_pip_e_pkg"):
             self.lbl_pip_e_pkg.setText(CoreBridge.translate("lbl_pip_e_pkg", "Lokálne balíčky (pip -e):"))
-        if hasattr(self, 'lbl_active_ide'):
+        if hasattr(self, "lbl_active_ide"):
             self.lbl_active_ide.setText(CoreBridge.translate("lbl_active_ide", "Predvolený editor (IDE):"))
-        if hasattr(self, 'lbl_portable_vscode'):
+        if hasattr(self, "lbl_portable_vscode"):
             self.lbl_portable_vscode.setText(CoreBridge.translate("lbl_portable_vscode", "Prenosný VS Code:"))
-        if hasattr(self, 'lbl_portable_cursor'):
+        if hasattr(self, "lbl_portable_cursor"):
             self.lbl_portable_cursor.setText(CoreBridge.translate("lbl_portable_cursor", "Prenosný Cursor:"))
 
         self.group_themes.setTitle(CoreBridge.translate("group_themes", "Vzhľad aplikácie (Skiny)"))
         self.lbl_active_theme.setText(CoreBridge.translate("lbl_active_theme", "Aktívna téma:"))
         self.btn_import_theme.setText(CoreBridge.translate("btn_import_theme", "Importovať tému..."))
-        
-        if hasattr(self, 'group_package_manager'):
-            self.group_package_manager.setTitle(CoreBridge.translate("group_pkg_manager", "Správca balíčkov (Rýchlosť inštalácie)"))
+
+        if hasattr(self, "group_package_manager"):
+            self.group_package_manager.setTitle(
+                CoreBridge.translate("group_pkg_manager", "Správca balíčkov (Rýchlosť inštalácie)")
+            )
             self.lbl_pkg_manager.setText(CoreBridge.translate("lbl_pkg_manager", "Predvolený inštalátor:"))
             self.combo_pkg_manager.setItemText(0, CoreBridge.translate("opt_pip", "Základný (Pip)"))
             self.combo_pkg_manager.setItemText(1, CoreBridge.translate("opt_uv", "Ultra rýchly (UV - Astral)"))
 
-        if hasattr(self, 'combo_active_ide'):
+        if hasattr(self, "combo_active_ide"):
             IDESettingsHandler.populate_combo(self.combo_active_ide, self.core)
-        
-        self.refresh_table() 
+
+        self.refresh_table()
         self.populate_projects_tree()
         self.populate_multi_groups_list()
 
-        if hasattr(self, 'python_ver_window') and self.python_ver_window:
+        if hasattr(self, "python_ver_window") and self.python_ver_window:
             self.python_ver_window.retranslate_ui()
-        if hasattr(self, 'vscode_user_window') and self.vscode_user_window and self.vscode_user_window.isVisible():
+        if hasattr(self, "vscode_user_window") and self.vscode_user_window and self.vscode_user_window.isVisible():
             self.vscode_user_window.retranslate_ui()
-        if hasattr(self, 'local_pkg_window') and self.local_pkg_window and self.local_pkg_window.isVisible():
+        if hasattr(self, "local_pkg_window") and self.local_pkg_window and self.local_pkg_window.isVisible():
             self.local_pkg_window.retranslate_ui()
         if self.pip_window and self.pip_window.isVisible():
             self.pip_window.retranslate_ui()
-        if hasattr(self, 'builder_window') and self.builder_window:
+        if hasattr(self, "venv_tree_window") and self.venv_tree_window and self.venv_tree_window.isVisible():
+            self.venv_tree_window.retranslate_ui()
+        if hasattr(self, "sec_audit_window") and self.sec_audit_window and self.sec_audit_window.isVisible():
+            self.sec_audit_window.retranslate_ui()
+        if hasattr(self, "builder_window") and self.builder_window:
             self.builder_window.retranslate_ui()
+        if hasattr(self, "security_window") and self.security_window:
+            self.security_window.retranslate_ui()
 
     def init_connections(self):
         """Prepojí signály tlačidiel, comboboxov a tabuliek."""
@@ -222,55 +318,61 @@ class MasterManager(QWidget):
         self.btn_set_hub.clicked.connect(self.select_hub_root)
         self.btn_refresh_projs.clicked.connect(self.refresh_projects_combo)
         self.combo_projs.currentTextChanged.connect(self.on_project_changed)
-        
-        if hasattr(self, 'btn_set_local_pkg'):
+
+        if hasattr(self, "btn_set_local_pkg"):
             self.btn_set_local_pkg.clicked.connect(self.select_local_pkg_root)
 
-        if hasattr(self, 'btn_set_pip_e_pkg'):
+        if hasattr(self, "btn_set_pip_e_pkg"):
             self.btn_set_pip_e_pkg.clicked.connect(self.select_pip_e_root)
-            
-        if hasattr(self, 'btn_manage_vscode_users'):
+
+        if hasattr(self, "btn_manage_vscode_users"):
             self.btn_manage_vscode_users.clicked.connect(self.open_vscode_user_window)
-            
-        if hasattr(self, 'combo_vscode_user'):
+
+        if hasattr(self, "combo_vscode_user"):
             self.combo_vscode_user.currentIndexChanged.connect(self.on_vscode_user_changed)
 
-        if hasattr(self, 'combo_active_ide'):
+        if hasattr(self, "combo_active_ide"):
             def on_ide_changed(idx):
                 IDESettingsHandler.handle_selection_change(self.combo_active_ide, self.core, self.config_changed)
                 self.populate_vscode_users_combo()
 
             self.combo_active_ide.currentIndexChanged.connect(on_ide_changed)
 
-        if hasattr(self, 'btn_set_portable_vscode'):
+        if hasattr(self, "btn_set_portable_vscode"):
             self.btn_set_portable_vscode.clicked.connect(
-                lambda: IDESettingsHandler.browse_portable_path(self, self.core, "vscode", self.edit_portable_vscode, self.combo_active_ide, self.config_changed)
+                lambda: IDESettingsHandler.browse_portable_path(
+                    self, self.core, "vscode", self.edit_portable_vscode, self.combo_active_ide, self.config_changed
+                )
             )
-        if hasattr(self, 'btn_set_portable_cursor'):
+        if hasattr(self, "btn_set_portable_cursor"):
             self.btn_set_portable_cursor.clicked.connect(
-                lambda: IDESettingsHandler.browse_portable_path(self, self.core, "cursor", self.edit_portable_cursor, self.combo_active_ide, self.config_changed)
+                lambda: IDESettingsHandler.browse_portable_path(
+                    self, self.core, "cursor", self.edit_portable_cursor, self.combo_active_ide, self.config_changed
+                )
             )
-        
+
         self.btn_create_venv.clicked.connect(lambda: CreateVenvHandler.run(self, self.core, self.py_list))
         self.table_venvs.itemSelectionChanged.connect(self.on_venv_selected)
-        
-        if hasattr(self, 'btn_browse_script'):
+
+        if hasattr(self, "btn_browse_script"):
             self.btn_browse_script.clicked.connect(lambda: ScriptLauncherHandler.browse_script(self, self.core))
-        if hasattr(self, 'edit_manager_script'):
-            self.edit_manager_script.textChanged.connect(lambda text: ScriptLauncherHandler.manual_text_changed(text, self.core, self))
+        if hasattr(self, "edit_manager_script"):
+            self.edit_manager_script.textChanged.connect(
+                lambda text: ScriptLauncherHandler.manual_text_changed(text, self.core, self)
+            )
 
         self.btn_pip_install.clicked.connect(self.run_pip_install)
         self.btn_pip_uninstall.clicked.connect(self.run_pip_uninstall)
         self.btn_pip_reqs.clicked.connect(self.run_pip_reqs)
         self.btn_pip_upgrade_all.clicked.connect(self.run_pip_upgrade_all)
-        
+
         self.btn_add_group.clicked.connect(self.add_new_multi_group)
         self.list_multi_groups.currentItemChanged.connect(self.on_multi_group_selected)
         self.tree_all_projects.itemChanged.connect(self.on_project_tree_item_changed)
-        
+
         self.btn_save_group.clicked.connect(lambda: self.save_current_group(silent=False))
         self.table_group_members.order_changed.connect(lambda: self.save_current_group(silent=True))
-        
+
         self.btn_remove_group.clicked.connect(self.remove_selected_group)
 
         self.table_venvs.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
@@ -279,10 +381,10 @@ class MasterManager(QWidget):
 
         self.btn_import_theme.clicked.connect(self.import_skin)
         self.combo_themes.currentIndexChanged.connect(self.on_theme_changed)
-        
-        if hasattr(self, 'combo_pkg_manager'):
+
+        if hasattr(self, "combo_pkg_manager"):
             self.combo_pkg_manager.currentIndexChanged.connect(self.on_package_manager_changed)
-            
+
         self.tab_widget.currentChanged.connect(self.on_tab_changed)
 
     def refresh_python_combo(self):
@@ -290,11 +392,10 @@ class MasterManager(QWidget):
         current_selection = self.combo_py.currentText()
         self.combo_py.blockSignals(True)
         self.combo_py.clear()
-        
-        # Volanie cez mostík CoreBridge namiesto priameho importu
+
         self.py_list = CoreBridge.get_installed_pythons()
-        self.combo_py.addItems([p['display'] for p in self.py_list])
-        
+        self.combo_py.addItems([p["display"] for p in self.py_list])
+
         idx = self.combo_py.findText(current_selection)
         if idx != -1:
             self.combo_py.setCurrentIndex(idx)
@@ -318,41 +419,156 @@ class MasterManager(QWidget):
             return
 
         project_root = Paths.get_project_path(self.core.projects_root, self.core.active_project)
-        if self.pip_window is None:
-            self.pip_window = PipManagerWindow(self, self.selected_venv_path, project_root)
-        else:
+        if self.pip_window is not None:
             self.pip_window.close()
-            self.pip_window = PipManagerWindow(self, self.selected_venv_path, project_root)
+            self.pip_window = None
+
+        self.pip_window = PipManagerWindow(self, self.selected_venv_path, project_root)
         self.pip_window.show()
         self.pip_window.raise_()
         self.pip_window.activateWindow()
 
-    def open_local_packages_window(self):
-        """Otvorí okno správy lokálnych balíčkov VenvHub."""
+    def open_package_security_audit(self):
+        """Otvorí okno bezpečnostného auditu pre zvolený venv."""
         if not self.selected_venv_path:
             CustomMessageBox.warning(
-                self, 
-                CoreBridge.translate("title_error", "Chyba"), 
-                CoreBridge.translate("msg_select_venv_first", "Najprv vyberte prostredie v tabuľke.")
+                self,
+                CoreBridge.translate("title_error", "Chyba"),
+                CoreBridge.translate("msg_select_venv_first", "Najprv vyberte prostredie v tabuľke."),
             )
             return
 
         if not CoreBridge.verify_venv_access(self.selected_venv_path):
             CustomMessageBox.show_portability_blocked(self, os.path.basename(self.selected_venv_path))
             return
-            
-        local_root = getattr(self.core, 'local_packages_root', '')
+
+        if self.sec_audit_window is not None:
+            self.sec_audit_window.close()
+            self.sec_audit_window = None
+
+        self.sec_audit_window = PackageSecurityAuditDialog(self, self.core, self.selected_venv_path)
+        self.sec_audit_window.show()
+        self.sec_audit_window.raise_()
+        self.sec_audit_window.activateWindow()
+
+    def open_snapshot_window(self):
+        """Otvorí okno pre správu snapshotov (Proxmox-style Rollback) pre vybraný venv."""
+        if not self.selected_venv_path:
+            CustomMessageBox.warning(
+                self,
+                CoreBridge.translate("title_error", "Chyba"),
+                CoreBridge.translate("msg_select_venv_first", "Najprv vyberte prostredie v tabuľke."),
+            )
+            return
+
+        if not CoreBridge.verify_venv_access(self.selected_venv_path):
+            CustomMessageBox.show_portability_blocked(self, os.path.basename(self.selected_venv_path))
+            return
+
+        from windows.snapshot_window import SnapshotWindow
+        if self._snapshot_window is not None:
+            self._snapshot_window.close()
+            self._snapshot_window = None
+
+        self._snapshot_window = SnapshotWindow(self, self.core, self.selected_venv_path)
+        self._snapshot_window.show()
+        self._snapshot_window.raise_()
+        self._snapshot_window.activateWindow()
+
+    def restore_venv_from_toml(self):
+        """Otvorí dialóg na výber pyproject.toml a obnoví venv priamo v manažéri."""
+        if not self.selected_venv_path:
+            CustomMessageBox.warning(
+                self,
+                CoreBridge.translate("title_error", "Chyba"),
+                CoreBridge.translate("msg_select_venv_first", "Najprv vyberte prostredie v tabuľke."),
+            )
+            return
+
+        if not CoreBridge.verify_venv_access(self.selected_venv_path):
+            CustomMessageBox.show_portability_blocked(self, os.path.basename(self.selected_venv_path))
+            return
+
+        toml_path, _ = QFileDialog.getOpenFileName(
+            self,
+            CoreBridge.translate("dlg_select_toml_restore", "Vyberte pyproject.toml na obnovu"),
+            "",
+            "TOML súbory (*.toml);;Všetky súbory (*.*)",
+        )
+        if not toml_path:
+            return
+
+        from core.logic.sluzby.venv.venv_snapshot_engine import VenvSnapshotEngine
+
+        venv_name = os.path.basename(self.selected_venv_path)
+        self.log_output.append(f"\n{'=' * 60}")
+        self.log_output.append(f"📥 [VENV RESTORE] Štartujem obnovu prostredia '{venv_name}'")
+        self.log_output.append(f"📄 Konfigurácia: {toml_path}")
+        self.log_output.append(f"{'=' * 60}\n")
+
+        def log_cb(msg: str):
+            if self._is_shutting_down:
+                return
+            self.log_output.append(msg)
+            QApplication.processEvents()
+
+        success = VenvSnapshotEngine.apply_snapshot(
+            venv_path=self.selected_venv_path,
+            snapshot_toml_path=toml_path,
+            core=self.core,
+            log_callback=log_cb,
+            status_callback=lambda event: log_cb(f"⚙️ {event.message}"),
+        )
+
+        if self._is_shutting_down:
+            return
+
+        if success:
+            self.log_output.append("\n✅ [VENV RESTORE] Prostredie bolo úspešne obnovené a zosúladené.")
+            self.refresh_table()
+            CustomMessageBox.information(
+                self,
+                CoreBridge.translate("title_success", "Úspech"),
+                CoreBridge.translate("msg_toml_restore_success", "Prostredie bolo úspešne zosúladené s vybraným pyproject.toml."),
+            )
+        else:
+            self.log_output.append("\n❌ [VENV RESTORE] Obnova prostredia zlyhala. Pozrite si výpis vyššie.")
+            CustomMessageBox.critical(
+                self,
+                CoreBridge.translate("title_error", "Chyba"),
+                CoreBridge.translate("msg_toml_restore_failed", "Obnova prostredia zlyhala. Podrobnosti nájdete v logu."),
+            )
+
+    def open_local_packages_window(self):
+        """Otvorí okno správy lokálnych balíčkov VenvHub."""
+        if not self.selected_venv_path:
+            CustomMessageBox.warning(
+                self,
+                CoreBridge.translate("title_error", "Chyba"),
+                CoreBridge.translate("msg_select_venv_first", "Najprv vyberte prostredie v tabuľke."),
+            )
+            return
+
+        if not CoreBridge.verify_venv_access(self.selected_venv_path):
+            CustomMessageBox.show_portability_blocked(self, os.path.basename(self.selected_venv_path))
+            return
+
+        local_root = getattr(self.core, "local_packages_root", "")
         if not local_root or not os.path.exists(local_root):
             CustomMessageBox.warning(
-                self, 
-                CoreBridge.translate("title_warning", "Upozornenie"), 
-                CoreBridge.translate("msg_set_local_pkg_root", "Prejdite na záložku 'Nastavenia' a zvoľte platnú zložku pre 'Lokálne balíčky'.")
+                self,
+                CoreBridge.translate("title_warning", "Upozornenie"),
+                CoreBridge.translate(
+                    "msg_set_local_pkg_root",
+                    "Prejdite na záložku 'Nastavenia' a zvoľte platnú zložku pre 'Lokálne balíčky'.",
+                ),
             )
             return
 
         if self.local_pkg_window is not None:
             self.local_pkg_window.close()
-            
+            self.local_pkg_window = None
+
         self.local_pkg_window = LocalPackagesWindow(self, self.selected_venv_path)
         self.local_pkg_window.show()
         self.local_pkg_window.raise_()
@@ -362,9 +578,9 @@ class MasterManager(QWidget):
         """Otvorí okno správy editovateľných balíčkov (pip -e)."""
         if not self.selected_venv_path:
             CustomMessageBox.warning(
-                self, 
-                CoreBridge.translate("title_error", "Chyba"), 
-                CoreBridge.translate("msg_select_venv_first", "Najprv vyberte prostredie v tabuľke.")
+                self,
+                CoreBridge.translate("title_error", "Chyba"),
+                CoreBridge.translate("msg_select_venv_first", "Najprv vyberte prostredie v tabuľke."),
             )
             return
 
@@ -374,7 +590,8 @@ class MasterManager(QWidget):
 
         if self.pip_e_window is not None:
             self.pip_e_window.close()
-            
+            self.pip_e_window = None
+
         self.pip_e_window = PipEWindow(self, self.selected_venv_path)
         self.pip_e_window.show()
         self.pip_e_window.raise_()
@@ -384,9 +601,9 @@ class MasterManager(QWidget):
         """Otvorí okno stromu závislostí pre vybraný venv."""
         if not self.selected_venv_path:
             CustomMessageBox.warning(
-                self, 
-                CoreBridge.translate("title_error", "Chyba"), 
-                CoreBridge.translate("msg_select_venv_first", "Najprv vyberte prostredie v tabuľke.")
+                self,
+                CoreBridge.translate("title_error", "Chyba"),
+                CoreBridge.translate("msg_select_venv_first", "Najprv vyberte prostredie v tabuľke."),
             )
             return
 
@@ -396,6 +613,7 @@ class MasterManager(QWidget):
 
         if self.venv_tree_window is not None:
             self.venv_tree_window.close()
+            self.venv_tree_window = None
 
         self.venv_tree_window = VenvTreeWindow(self, self.selected_venv_path)
         self.venv_tree_window.show()
@@ -405,11 +623,17 @@ class MasterManager(QWidget):
     def open_vscode_user_window(self):
         """Otvorí okno správy profilov editora pre aktívne IDE."""
         if self.vscode_user_window is not None:
-            self.vscode_user_window.close()
-            
+            if not self.vscode_user_window.close():
+                # Operácia v okne ešte beží, len ho prenesieme do popredia
+                self.vscode_user_window.show()
+                self.vscode_user_window.raise_()
+                self.vscode_user_window.activateWindow()
+                return
+            self.vscode_user_window = None
+
         self.vscode_user_window = VSCodeUserWindow(self.core, self)
         self.vscode_user_window.profiles_changed.connect(self.on_vscode_profiles_changed_externally)
-        
+
         self.vscode_user_window.show()
         self.vscode_user_window.raise_()
         self.vscode_user_window.activateWindow()
@@ -421,15 +645,15 @@ class MasterManager(QWidget):
 
     def populate_vscode_users_combo(self):
         """Naplní rozbaľovací zoznam profilov pre zvolený editor."""
-        if not hasattr(self, 'combo_vscode_user'):
+        if not hasattr(self, "combo_vscode_user"):
             return
-        
+
         self.combo_vscode_user.blockSignals(True)
         self.combo_vscode_user.clear()
         self.combo_vscode_user.addItem(CoreBridge.translate("vscode_user_none", "--- Žiadny ---"), "")
-        
-        root_path = getattr(self.core, 'vscode_users_root', '')
-        active_ide = getattr(self.core, 'active_ide', 'vscode')
+
+        root_path = getattr(self.core, "vscode_users_root", "")
+        active_ide = getattr(self.core, "active_ide", "vscode")
 
         if root_path and os.path.exists(root_path):
             profiles_dir = VSCodeProfileManager.get_ide_profiles_dir(root_path, active_ide)
@@ -438,29 +662,29 @@ class MasterManager(QWidget):
                 for p in profiles:
                     display_text = f"{p['display_name']} ({p['id']})"
                     self.combo_vscode_user.addItem(display_text, p["id"])
-                
+
         active_user = self.core.get_active_ide_user()
         idx = self.combo_vscode_user.findData(active_user)
         if idx != -1:
             self.combo_vscode_user.setCurrentIndex(idx)
         else:
             self.combo_vscode_user.setCurrentIndex(0)
-            
+
         self.combo_vscode_user.blockSignals(False)
 
     def on_vscode_user_changed(self, index: int):
         """Slot pri výbere iného profilu používateľa."""
-        if index == -1 or not hasattr(self, 'combo_vscode_user'):
+        if index == -1 or not hasattr(self, "combo_vscode_user"):
             return
-        
+
         selected_user_id = self.combo_vscode_user.itemData(index)
-        
+
         if selected_user_id != self.core.get_active_ide_user():
             self.core.set_active_ide_user(selected_user_id)
             self.core.save_config()
             self.config_changed.emit()
-            
-            if hasattr(self, 'vscode_user_window') and self.vscode_user_window and self.vscode_user_window.isVisible():
+
+            if hasattr(self, "vscode_user_window") and self.vscode_user_window and self.vscode_user_window.isVisible():
                 self.vscode_user_window.refresh_profiles_list()
 
     def open_pip_manager_context(self, position):
@@ -471,24 +695,34 @@ class MasterManager(QWidget):
         self.table_venvs.selectRow(index.row())
         self.on_venv_selected()
         if self.selected_venv_path:
-            menu = QMenu()
+            menu = QMenu(self)
             action_manage = menu.addAction(CoreBridge.translate("ctx_manage_packages", "📦 Spravovať balíčky (Pip Manager)"))
             action_manage.triggered.connect(self.open_pip_manager)
-            
-            # --- NOVÉ TLAČIDLO PRE STROM ZÁVISLOSTÍ ---
-            action_tree = menu.addAction(CoreBridge.translate("ctx_venv_tree", "🌳 Strom závislostí (Venv Tree)"))
-            action_tree.triggered.connect(self.open_venv_tree_window)
-            # ------------------------------------------
 
             action_local_pkg = menu.addAction(CoreBridge.translate("ctx_local_packages", "🔗 Lokálne balíčky"))
             action_local_pkg.triggered.connect(self.open_local_packages_window)
 
             action_pip_e = menu.addAction(CoreBridge.translate("ctx_pip_e_packages", "✏️ Lokálne balíčky (pip -e)"))
             action_pip_e.triggered.connect(self.open_pip_e_window)
-            
+
+            menu.addSeparator()
+            action_tree = menu.addAction(CoreBridge.translate("ctx_venv_tree", "🌳 Strom závislostí (Venv Tree)"))
+            action_tree.triggered.connect(self.open_venv_tree_window)
+
+            action_audit = menu.addAction(
+                CoreBridge.translate("ctx_package_security_audit", "🛡️ Bezpečnostný audit (Security Audit)")
+            )
+            action_audit.triggered.connect(self.open_package_security_audit)
+
             menu.addSeparator()
             action_clone = menu.addAction(CoreBridge.translate("ctx_clone_venv", "🐑 Klonovať / Zálohovať Venv"))
             action_clone.triggered.connect(lambda: CloneHandler.run(self, self.core, self.selected_venv_path))
+            action_snapshots = menu.addAction(CoreBridge.translate("ctx_snapshots_venv", "📷 Správa snapshotov (Rollback)"))
+            action_snapshots.triggered.connect(self.open_snapshot_window)
+            action_restore_toml = menu.addAction(
+                CoreBridge.translate("ctx_restore_toml", "📥 Obnoviť / Inštalovať z pyproject.toml...")
+            )
+            action_restore_toml.triggered.connect(self.restore_venv_from_toml)
             menu.exec(self.table_venvs.viewport().mapToGlobal(position))
 
     def open_pip_manager_doubleclick(self, index):
@@ -516,12 +750,12 @@ class MasterManager(QWidget):
         """Naplní stromovú štruktúru projektov a ich priradených venvov."""
         self.tree_all_projects.clear()
         projects = self.core.get_projects()
-        project_data = self.core.project_data if hasattr(self.core, 'project_data') else {}
+        project_data = self.core.project_data if hasattr(self.core, "project_data") else {}
 
         for proj_name in projects:
             project_item = QTreeWidgetItem(self.tree_all_projects, [proj_name])
-            project_item.setFlags(project_item.flags() & ~Qt.ItemFlag.ItemIsSelectable) 
-            
+            project_item.setFlags(project_item.flags() & ~Qt.ItemFlag.ItemIsSelectable)
+
             saved_script = "main.py"
             if proj_name in project_data:
                 saved_script = project_data[proj_name].get("script", "main.py")
@@ -532,12 +766,16 @@ class MasterManager(QWidget):
                 venv_item = QTreeWidgetItem(project_item, [venv_item_text])
                 venv_item.setFlags(venv_item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
                 venv_item.setCheckState(0, Qt.CheckState.Unchecked)
-                venv_item.setData(0, Qt.ItemDataRole.UserRole, {
-                    "project": proj_name, 
-                    "venv_name": venv['name'], 
-                    "venv_path": venv['path'], 
-                    "script_to_run": saved_script
-                })
+                venv_item.setData(
+                    0,
+                    Qt.ItemDataRole.UserRole,
+                    {
+                        "project": proj_name,
+                        "venv_name": venv["name"],
+                        "venv_path": venv["path"],
+                        "script_to_run": saved_script,
+                    },
+                )
         self.tree_all_projects.expandAll()
 
     def add_new_multi_group(self):
@@ -548,21 +786,21 @@ class MasterManager(QWidget):
         if ok and text:
             if text in self.core.multi_groups:
                 CustomMessageBox.warning(
-                    self, 
-                    CoreBridge.translate("title_error", "Chyba"), 
-                    CoreBridge.translate("msg_group_exists", "Skupina už existuje.")
+                    self,
+                    CoreBridge.translate("title_error", "Chyba"),
+                    CoreBridge.translate("msg_group_exists", "Skupina už existuje."),
                 )
                 return
             self.core.multi_groups[text] = []
             self.core.save_config()
             self.populate_multi_groups_list()
-            
+
             items = self.list_multi_groups.findItems(text, Qt.MatchFlag.MatchExactly)
             if items:
                 self.list_multi_groups.setCurrentItem(items[0])
-            
+
             self.config_changed.emit()
-    
+
     def on_multi_group_selected(self, current_item, previous_item):
         """Slot pri výbere inej skupiny zo zoznamu."""
         self.tree_all_projects.blockSignals(True)
@@ -572,35 +810,42 @@ class MasterManager(QWidget):
             self.uncheck_all_projects()
             self.tree_all_projects.blockSignals(False)
             return
-            
+
         group_name = current_item.text()
-        self.group_multi_members.setTitle(CoreBridge.translate("fmt_group_members", "Členovia skupiny: {0}").format(group_name))
+        self.group_multi_members.setTitle(
+            CoreBridge.translate("fmt_group_members", "Členovia skupiny: {0}").format(group_name)
+        )
         members = self.core.multi_groups.get(group_name, [])
         self.table_group_members.setRowCount(len(members))
-        
-        readonly_flags = Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsDragEnabled | Qt.ItemFlag.ItemIsDropEnabled
+
+        readonly_flags = (
+            Qt.ItemFlag.ItemIsSelectable
+            | Qt.ItemFlag.ItemIsEnabled
+            | Qt.ItemFlag.ItemIsDragEnabled
+            | Qt.ItemFlag.ItemIsDropEnabled
+        )
         editable_flags = readonly_flags | Qt.ItemFlag.ItemIsEditable
-        
+
         for row, member in enumerate(members):
             p_item = QTableWidgetItem(member.get("project"))
             v_item = QTableWidgetItem(member.get("venv_name"))
             s_item = QTableWidgetItem(member.get("script_to_run", "main.py"))
-            
+
             p_item.setFlags(readonly_flags)
             v_item.setFlags(readonly_flags)
             s_item.setFlags(editable_flags)
-            
+
             self.table_group_members.setItem(row, 0, p_item)
             self.table_group_members.setItem(row, 1, v_item)
             self.table_group_members.setItem(row, 2, s_item)
-        
-        member_paths = {m['venv_path'] for m in members}
+
+        member_paths = {m["venv_path"] for m in members}
         it = QTreeWidgetItemIterator(self.tree_all_projects)
         while it.value():
             item = it.value()
             d = item.data(0, Qt.ItemDataRole.UserRole)
             if d:
-                item.setCheckState(0, Qt.CheckState.Checked if d['venv_path'] in member_paths else Qt.CheckState.Unchecked)
+                item.setCheckState(0, Qt.CheckState.Checked if d["venv_path"] in member_paths else Qt.CheckState.Unchecked)
             it += 1
         self.tree_all_projects.blockSignals(False)
 
@@ -610,29 +855,34 @@ class MasterManager(QWidget):
         if not venv_data:
             return
         is_checked = item.checkState(0) == Qt.CheckState.Checked
-        
-        readonly_flags = Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsDragEnabled | Qt.ItemFlag.ItemIsDropEnabled
+
+        readonly_flags = (
+            Qt.ItemFlag.ItemIsSelectable
+            | Qt.ItemFlag.ItemIsEnabled
+            | Qt.ItemFlag.ItemIsDragEnabled
+            | Qt.ItemFlag.ItemIsDropEnabled
+        )
         editable_flags = readonly_flags | Qt.ItemFlag.ItemIsEditable
 
         if is_checked:
-            if self.find_row_by_venv_path(venv_data['venv_path']) is None:
+            if self.find_row_by_venv_path(venv_data["venv_path"]) is None:
                 row = self.table_group_members.rowCount()
                 self.table_group_members.insertRow(row)
-                
+
                 p = QTableWidgetItem(venv_data["project"])
                 v = QTableWidgetItem(venv_data["venv_name"])
                 script_val = venv_data.get("script_to_run", "main.py")
-                s = QTableWidgetItem(script_val) 
-                
+                s = QTableWidgetItem(script_val)
+
                 p.setFlags(readonly_flags)
                 v.setFlags(readonly_flags)
                 s.setFlags(editable_flags)
-                
+
                 self.table_group_members.setItem(row, 0, p)
                 self.table_group_members.setItem(row, 1, v)
                 self.table_group_members.setItem(row, 2, s)
         else:
-            row = self.find_row_by_venv_path(venv_data['venv_path'])
+            row = self.find_row_by_venv_path(venv_data["venv_path"])
             if row is not None:
                 self.table_group_members.removeRow(row)
 
@@ -641,10 +891,10 @@ class MasterManager(QWidget):
         for row in range(self.table_group_members.rowCount()):
             p_name = self.table_group_members.item(row, 0).text()
             v_name = self.table_group_members.item(row, 1).text()
-            
+
             full_name = f"{p_name}_{v_name}"
             check_path = Paths.get_venv_path(self.core.venv_hub_root, full_name)
-            
+
             if check_path == venv_path:
                 return row
         return None
@@ -652,43 +902,43 @@ class MasterManager(QWidget):
     def save_current_group(self, silent: bool = False):
         """Uloží členov aktuálne otvorenej skupiny do konfigurácie."""
         cur = self.list_multi_groups.currentItem()
-        if not cur: 
+        if not cur:
             if not silent:
                 CustomMessageBox.warning(
-                    self, 
-                    CoreBridge.translate("title_error", "Chyba"), 
-                    CoreBridge.translate("msg_no_group_selected_save", "Nie je vybraná žiadna skupina na uloženie.")
+                    self,
+                    CoreBridge.translate("title_error", "Chyba"),
+                    CoreBridge.translate("msg_no_group_selected_save", "Nie je vybraná žiadna skupina na uloženie."),
                 )
             return
-            
+
         group_name = cur.text()
         new_members = []
-        
+
         for row in range(self.table_group_members.rowCount()):
             p_name = self.table_group_members.item(row, 0).text()
             v_name = self.table_group_members.item(row, 1).text()
             s_name = self.table_group_members.item(row, 2).text()
-            
+
             full_venv_name = f"{p_name}_{v_name}"
             venv_path = Paths.get_venv_path(self.core.venv_hub_root, full_venv_name)
-            
+
             member_data = {
                 "project": p_name,
                 "venv_name": v_name,
                 "venv_path": venv_path,
-                "script_to_run": s_name
+                "script_to_run": s_name,
             }
             new_members.append(member_data)
-            
+
         self.core.multi_groups[group_name] = new_members
         self.core.save_config()
         self.config_changed.emit()
-        
+
         if not silent:
             CustomMessageBox.information(
-                self, 
-                CoreBridge.translate("title_saved", "Uložené"), 
-                CoreBridge.translate("msg_group_saved", "Skupina bola uložená.")
+                self,
+                CoreBridge.translate("title_saved", "Uložené"),
+                CoreBridge.translate("msg_group_saved", "Skupina bola uložená."),
             )
 
     def uncheck_all_projects(self):
@@ -707,7 +957,7 @@ class MasterManager(QWidget):
         group_name = cur.text()
         title = CoreBridge.translate("title_delete", "Zmazať?")
         msg = CoreBridge.translate("msg_delete_group_confirm", "Zmazať skupinu {group}?").format(group=group_name)
-        
+
         if CustomMessageBox.question(self, title, msg) == QMessageBox.StandardButton.Yes:
             if group_name in self.core.multi_groups:
                 del self.core.multi_groups[group_name]
@@ -730,14 +980,14 @@ class MasterManager(QWidget):
         if self.selected_venv_path and pkg:
             self.btn_pip_install.setEnabled(False)
             self.btn_pip_uninstall.setEnabled(False)
-            
+
             PipManager.install_package(
-                self.selected_venv_path, 
-                pkg, 
-                self.log_output, 
-                self.core.package_manager, 
+                self.selected_venv_path,
+                pkg,
+                self.log_output,
+                self.core.package_manager,
                 core=self.core,
-                on_finished=self._on_manager_package_op_finished
+                on_finished=self._on_manager_package_op_finished,
             )
             self.edit_pip_pkg.clear()
 
@@ -747,19 +997,21 @@ class MasterManager(QWidget):
         if self.selected_venv_path and pkg:
             self.btn_pip_install.setEnabled(False)
             self.btn_pip_uninstall.setEnabled(False)
-            
+
             PipManager.uninstall_package(
-                self.selected_venv_path, 
-                pkg, 
-                self.log_output, 
-                self.core.package_manager, 
+                self.selected_venv_path,
+                pkg,
+                self.log_output,
+                self.core.package_manager,
                 core=self.core,
-                on_finished=self._on_manager_package_op_finished
+                on_finished=self._on_manager_package_op_finished,
             )
             self.edit_pip_pkg.clear()
 
     def _on_manager_package_op_finished(self, status):
         """Vyhodnotenie výsledku operácie s balíčkom v okne Manažéra."""
+        if self._is_shutting_down:
+            return
         self.btn_pip_install.setEnabled(True)
         self.btn_pip_uninstall.setEnabled(True)
 
@@ -768,9 +1020,12 @@ class MasterManager(QWidget):
             self.refresh_table()
         elif status == PackageOperationStatus.BLOCKED:
             CustomMessageBox.warning(
-                self, 
+                self,
                 CoreBridge.translate("title_warning", "Upozornenie"),
-                CoreBridge.translate("msg_op_blocked", "Operácia bola zablokovaná systémovou ochranou.\nSkontrolujte log pre viac informácií.")
+                CoreBridge.translate(
+                    "msg_op_blocked",
+                    "Operácia bola zablokovaná systémovou ochranou.\nSkontrolujte log pre viac informácií.",
+                ),
             )
 
     def run_pip_reqs(self):
@@ -783,7 +1038,7 @@ class MasterManager(QWidget):
 
     def run_pip_upgrade_all(self):
         """Spustí hromadnú aktualizáciu všetkých zastaraných balíčkov."""
-        if self.selected_venv_path: 
+        if self.selected_venv_path:
             PipManager.update_all_packages(
                 self.selected_venv_path, self.log_output, self.core.package_manager, core=self.core
             )
@@ -792,33 +1047,33 @@ class MasterManager(QWidget):
         """Načíta všetky hodnoty z objektu core a nastaví ich do polí rozhrania."""
         self.edit_proj.setText(self.core.projects_root)
         self.edit_hub.setText(self.core.venv_hub_root)
-        
-        if hasattr(self, 'edit_local_pkg'):
-            self.edit_local_pkg.setText(getattr(self.core, 'local_packages_root', ''))
 
-        if hasattr(self, 'edit_pip_e_pkg'):
-            self.edit_pip_e_pkg.setText(getattr(self.core, 'pip_e_packages_root', ''))
-            
-        if hasattr(self, 'edit_manager_script'):
+        if hasattr(self, "edit_local_pkg"):
+            self.edit_local_pkg.setText(getattr(self.core, "local_packages_root", ""))
+
+        if hasattr(self, "edit_pip_e_pkg"):
+            self.edit_pip_e_pkg.setText(getattr(self.core, "pip_e_packages_root", ""))
+
+        if hasattr(self, "edit_manager_script"):
             self.edit_manager_script.blockSignals(True)
             self.edit_manager_script.setText(self.core.last_script)
             self.edit_manager_script.blockSignals(False)
 
-        if hasattr(self, 'edit_portable_vscode'):
+        if hasattr(self, "edit_portable_vscode"):
             self.edit_portable_vscode.setPlaceholderText(
                 CoreBridge.translate("ph_portable_ide", "Predvolene: Systémová inštalácia")
             )
-        if hasattr(self, 'edit_portable_cursor'):
+        if hasattr(self, "edit_portable_cursor"):
             self.edit_portable_cursor.setPlaceholderText(
                 CoreBridge.translate("ph_portable_ide", "Predvolene: Systémová inštalácia")
             )
-            
+
         self.refresh_projects_combo()
         self.populate_themes_combo()
         self.populate_package_manager_combo()
         self.populate_vscode_users_combo()
 
-        if hasattr(self, 'combo_active_ide'):
+        if hasattr(self, "combo_active_ide"):
             IDESettingsHandler.populate_combo(self.combo_active_ide, self.core)
 
     def select_projects_root(self):
@@ -848,7 +1103,7 @@ class MasterManager(QWidget):
         path = QFileDialog.getExistingDirectory(
             self, CoreBridge.translate("dialog_select_local_pkg_root", "Vyberte priečinok s lokálnymi balíčkami")
         )
-        if path: 
+        if path:
             self.core.local_packages_root = path
             self.core.save_config()
             self.refresh_ui_from_config()
@@ -858,7 +1113,7 @@ class MasterManager(QWidget):
         path = QFileDialog.getExistingDirectory(
             self, CoreBridge.translate("dialog_select_pip_e_root", "Vyberte priečinok pre Pip-e balíčky")
         )
-        if path: 
+        if path:
             self.core.pip_e_packages_root = path
             self.core.save_config()
             self.refresh_ui_from_config()
@@ -880,10 +1135,10 @@ class MasterManager(QWidget):
 
     def on_project_changed(self, text: str):
         """Slot po zmene aktívneho projektu v rozbaľovacom zozname."""
-        if text: 
+        if text:
             self.core.active_project = text
             self.core.save_config()
-            if hasattr(self, 'edit_manager_script'):
+            if hasattr(self, "edit_manager_script"):
                 self.edit_manager_script.blockSignals(True)
                 self.edit_manager_script.setText(self.core.last_script)
                 self.edit_manager_script.blockSignals(False)
@@ -905,57 +1160,82 @@ class MasterManager(QWidget):
             CoreBridge.translate("fmt_selected_venv", "Zvolený: {0} (Python {1})").format(name, ver)
         )
 
+    def _on_row_set_default(self, venv_path: str):
+        if not self._is_shutting_down:
+            ActivateHandler.set_default(self.core, venv_path, self)
+
+    def _on_row_run(self, venv_path: str):
+        if not self._is_shutting_down:
+            ActivateHandler.set_default(self.core, venv_path, self)
+            RowActionHandler.run_venv(self.core, venv_path)
+
+    def _on_row_delete(self, venv_path: str):
+        if not self._is_shutting_down:
+            DeleteHandler.run(self.core, venv_path, self)
+
     def refresh_table(self):
         """Znovu načíta a vykreslí tabuľku virtuálnych prostredí pre aktívny projekt."""
+        if self._is_shutting_down:
+            return
+
         self.selected_venv_path = None
         self.lbl_selected_venv.setText(CoreBridge.translate("lbl_selected_venv_none", "Zvolený: ---"))
         venvs = self.core.get_venvs_for_active_project()
         self.table_venvs.setRowCount(0)
-        
+
         default_venv_path = self.core.get_project_default_venv()
-        
+
         for v in venvs:
             row = self.table_venvs.rowCount()
             self.table_venvs.insertRow(row)
-            self.table_venvs.setItem(row, 0, QTableWidgetItem(v['name']))
-            ver_item = QTableWidgetItem(v['version'])
+            self.table_venvs.setItem(row, 0, QTableWidgetItem(v["name"]))
+            ver_item = QTableWidgetItem(v["version"])
             ver_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             self.table_venvs.setItem(row, 1, ver_item)
-            
-            is_def = (v['path'] == default_venv_path)
+
+            is_def = v["path"] == default_venv_path
             stat_item = QTableWidgetItem("★" if is_def else "")
             stat_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             self.table_venvs.setItem(row, 2, stat_item)
-            
+
             act = QWidget()
             uic.loadUi(Paths.get_ui_file_path("venv_actions.ui"), act)
             act.rb_default.setChecked(is_def)
-            act.rb_default.clicked.connect(lambda ch, p=v['path']: ActivateHandler.set_default(self.core, p, self))
-            
-            IDESettingsHandler.apply_ide_button_state(act.btn_vscode, self.core)
-            act.btn_vscode.clicked.connect(lambda ch, p=v['path']: self.launch_vscode_for_venv(p))
-            
-            act.btn_run.clicked.connect(lambda ch, p=v['path']: [
-                ActivateHandler.set_default(self.core, p, self),
-                RowActionHandler.run_venv(self.core, p)
-            ])
 
-            act.btn_stop.clicked.connect(lambda ch, p=v['path']: RowActionHandler.stop_venv(p))
+            # Akcie, ktoré obnovujú tabuľku (ničia tlačidlo), spúšťame mimo stacku clicked signálu
+            act.rb_default.clicked.connect(
+                lambda ch=False, p=v["path"]: QTimer.singleShot(0, lambda: self._on_row_set_default(p))
+            )
+
+            IDESettingsHandler.apply_ide_button_state(act.btn_vscode, self.core)
+            act.btn_vscode.clicked.connect(
+                lambda ch=False, p=v["path"]: QTimer.singleShot(0, lambda: self.launch_vscode_for_venv(p))
+            )
+
+            act.btn_run.clicked.connect(
+                lambda ch=False, p=v["path"]: QTimer.singleShot(0, lambda: self._on_row_run(p))
+            )
+
+            act.btn_stop.clicked.connect(lambda ch=False, p=v["path"]: RowActionHandler.stop_venv(p))
             act.btn_venv_update.clicked.connect(
-                lambda ch, p=v['path']: PipManager.update_all_packages(
+                lambda ch=False, p=v["path"]: PipManager.update_all_packages(
                     p, self.log_output, self.core.package_manager, core=self.core
                 )
             )
-            act.btn_delete.clicked.connect(lambda ch, p=v['path']: DeleteHandler.run(self.core, p, self))
+            act.btn_delete.clicked.connect(
+                lambda ch=False, p=v["path"]: QTimer.singleShot(0, lambda: self._on_row_delete(p))
+            )
             self.table_venvs.setCellWidget(row, 3, act)
 
     def launch_vscode_for_venv(self, venv_path: str):
         """Nastaví vybraný venv ako predvolený a otvorí projekt v aktívnom editore (VS Code / Cursor)."""
+        if self._is_shutting_down:
+            return
         ActivateHandler.set_default(self.core, venv_path, self)
-        
+
         project_path = Paths.get_project_path(self.core.projects_root, self.core.active_project)
         success, err_msg = VSCodeLauncher.launch(self.core, project_path, venv_path)
-        
+
         if not success:
             CustomMessageBox.warning(self, CoreBridge.translate("title_error", "Chyba"), err_msg)
 
@@ -990,51 +1270,49 @@ class MasterManager(QWidget):
 
     def populate_package_manager_combo(self):
         """Naplní ComboBox pre výber inštalátora (Pip / UV)."""
-        if not hasattr(self, 'combo_pkg_manager'):
+        if not hasattr(self, "combo_pkg_manager"):
             return
-        
+
         self.combo_pkg_manager.blockSignals(True)
         self.combo_pkg_manager.clear()
-        
+
         self.combo_pkg_manager.addItem(CoreBridge.translate("opt_pip", "Základný (Pip)"), "pip")
         self.combo_pkg_manager.addItem(CoreBridge.translate("opt_uv", "Ultra rýchly (UV - Astral)"), "uv")
-        
+
         idx = self.combo_pkg_manager.findData(self.core.package_manager)
         if idx != -1:
             self.combo_pkg_manager.setCurrentIndex(idx)
-            
+
         self.combo_pkg_manager.blockSignals(False)
 
     def on_package_manager_changed(self, index: int):
         """Slot po prepnutí balíčkovacieho inštalátora (s overením cez CoreBridge)."""
-        if index == -1 or not hasattr(self, 'combo_pkg_manager'):
+        if index == -1 or not hasattr(self, "combo_pkg_manager"):
             return
-        
+
         selected_manager = self.combo_pkg_manager.itemData(index)
-        
+
         if selected_manager == "uv":
             active_venv = self.core.active_venv_path
             if active_venv:
-                # Zistenie materského Pythonu cez mostík
                 parent_py = CoreBridge.resolve_parent_python(active_venv)
                 CoreBridge.set_active_python(parent_py)
             else:
                 CoreBridge.set_active_python(None)
-                
-            # Overenie UV cez CoreBridge
+
             if not CoreBridge.is_uv_installed():
                 title = CoreBridge.translate("title_uv_missing", "UV nie je nainštalované")
                 active_py_name = os.path.basename(CoreBridge.get_active_python())
-                
+
                 msg = CoreBridge.translate(
-                    "msg_uv_missing_for_active", 
+                    "msg_uv_missing_for_active",
                     "Nástroj 'uv' nebol pre aktívny Python ({0}) nájdený.\n\n"
                     "Ak chcete využívať inštalátor UV, nainštalujte ho najprv do vášho aktívneho prostredia,\n"
-                    "alebo preň v systéme Windows nakonfigurujte premennú PATH."
+                    "alebo preň v systéme Windows nakonfigurujte premennú PATH.",
                 ).format(active_py_name)
-                
+
                 CustomMessageBox.warning(self, title, msg)
-                
+
                 self.combo_pkg_manager.blockSignals(True)
                 self.combo_pkg_manager.setCurrentIndex(self.combo_pkg_manager.findData("pip"))
                 self.combo_pkg_manager.blockSignals(False)

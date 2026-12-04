@@ -6,8 +6,8 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>750</width>
-    <height>500</height>
+    <width>1150</width>
+    <height>720</height>
    </rect>
   </property>
   <property name="windowTitle">
@@ -27,18 +27,18 @@
     <number>0</number>
    </property>
    <item>
-    <layout class="QVBoxLayout" name="content_layout">
+    <layout class="QVBoxLayout" name="content_layout" stretch="0,1,0,0">
      <property name="leftMargin">
-      <number>10</number>
+      <number>12</number>
      </property>
      <property name="topMargin">
       <number>10</number>
      </property>
      <property name="rightMargin">
-      <number>10</number>
+      <number>12</number>
      </property>
      <property name="bottomMargin">
-      <number>10</number>
+      <number>12</number>
      </property>
      <item>
       <widget class="QLabel" name="lbl_header">
@@ -59,12 +59,6 @@
      </item>
      <item>
       <widget class="QTableWidget" name="table_packages">
-       <property name="minimumSize">
-        <size>
-         <width>1000</width>
-         <height>0</height>
-        </size>
-       </property>
        <property name="editTriggers">
         <set>QAbstractItemView::NoEditTriggers</set>
        </property>
@@ -128,8 +122,8 @@
         <widget class="QPushButton" name="btn_apply">
          <property name="minimumSize">
           <size>
-           <width>150</width>
-           <height>30</height>
+           <width>160</width>
+           <height>32</height>
           </size>
          </property>
          <property name="font">
@@ -147,12 +141,6 @@
      </item>
      <item>
       <widget class="QTextEdit" name="log_output">
-       <property name="maximumSize">
-        <size>
-         <width>16777215</width>
-         <height>70</height>
-        </size>
-       </property>
        <property name="font">
         <font>
          <family>Consolas</family>

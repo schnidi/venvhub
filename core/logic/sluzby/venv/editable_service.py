@@ -26,7 +26,7 @@ class EditableOperationsService:
     """
     Špecializovaná služba pre prácu s editovateľnými balíčkami (pip install -e / uv pip install -e).
     Všetky systémové príkazy skladá centrálny PackageManagerFactory dispečer.
-    Plne integrované na LanguageBridge preklady a pack_operation_state stavový automat.
+    Plne integrované na LanguageBridge preklady a AptState stavový automat.
     """
 
     @classmethod
@@ -434,12 +434,11 @@ class EditableOperationsService:
                 return EditableOperationStatus.ERROR
 
             # 5. INTEGRÁCIA DO APT MATRIKY (aj pre editable_packages_bound)
+            # Rovnaký filter ako AptLogic.install_sync: systémové balíčky z JSON snímky, nie CORE_TOOLS.
+            system_pkgs = AptLogic.ensure_system_packages(venv_path)
             raw_project_deps = RequirementsParser.get_project_dependencies(target_norm)
             deps = []
             extras_bound_map = {}
-            
-            # Správne volanie systémových balíčkov z AptLogic:
-            system_pkgs = AptLogic.ensure_system_packages(venv_path)
 
             for raw_dep in raw_project_deps:
                 clean_name = RequirementsParser._extract_package_name(raw_dep)
@@ -462,7 +461,8 @@ class EditableOperationsService:
                 pkg_name=norm_name,
                 path=target_norm,
                 packages=deps,
-                extras_bound=extras_bound_map
+                extras_bound=extras_bound_map,
+                pip_e_root=getattr(core, "pip_e_packages_root", "") or None
             )
 
             if is_in_project_reqs:

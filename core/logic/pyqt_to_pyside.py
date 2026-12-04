@@ -3,25 +3,58 @@
 #----------------------------------------
 import os
 import sys
+import types
+import importlib
 import importlib.util
 from importlib.abc import MetaPathFinder, Loader
+
 
 def _pyside_load_ui_mimic(uifile, baseinstance=None):
     """
     Napodobňuje správanie PyQt6.uic.loadUi pre PySide6.
-    Rozbalí XML a "nalepí" jeho prvky na už existujúce okno (self).
+    Používa vlastný QUiLoader, ktorý koreňový prvok mapuje priamo na baseinstance,
+    takže nevznikajú osirelé widgety ani falošné referencie na interné C++ podobjekty.
     """
     from PySide6.QtUiTools import QUiLoader
-    from PySide6.QtCore import QFile, QMetaObject, QDir
-    from PySide6.QtWidgets import QWidget
+    from PySide6.QtCore import QFile, QMetaObject, QDir, QObject
 
-    loader = QUiLoader()
-    
-    # -------------------------------------------------------------------
-    # OPRAVA: Nastavenie pracovného adresára pre QUiLoader.
-    # Zabezpečí, že relatívne cesty vnútri .ui súborov (napr. ../core/..) 
-    # sa budú vyhodnocovať voči zložke, v ktorej sa daný .ui súbor nachádza.
-    # -------------------------------------------------------------------
+    class _UiLoader(QUiLoader):
+        def __init__(self, target_instance):
+            super().__init__(None)
+            self._baseinstance = target_instance
+
+        def _register_named_object(self, obj, name: str):
+            if self._baseinstance is not None and name and not name.startswith("qt_"):
+                if not hasattr(self._baseinstance, name):
+                    setattr(self._baseinstance, name, obj)
+
+        def createWidget(self, class_name, parent=None, name=""):
+            if parent is None and self._baseinstance is not None:
+                if name and not self._baseinstance.objectName():
+                    self._baseinstance.setObjectName(name)
+                return self._baseinstance
+
+            widget = super().createWidget(class_name, parent, name)
+            self._register_named_object(widget, name)
+            return widget
+
+        def createLayout(self, class_name, parent=None, name=""):
+            layout = super().createLayout(class_name, parent, name)
+            self._register_named_object(layout, name)
+            return layout
+
+        def createAction(self, parent=None, name=""):
+            action = super().createAction(parent, name)
+            self._register_named_object(action, name)
+            return action
+
+        def createActionGroup(self, parent=None, name=""):
+            group = super().createActionGroup(parent, name)
+            self._register_named_object(group, name)
+            return group
+
+    loader = _UiLoader(baseinstance)
+
     ui_dir = os.path.dirname(os.path.abspath(uifile))
     loader.setWorkingDirectory(QDir(ui_dir))
 
@@ -29,28 +62,23 @@ def _pyside_load_ui_mimic(uifile, baseinstance=None):
     if not ui_file.open(QFile.OpenModeFlag.ReadOnly):
         raise RuntimeError(f"Nepodarilo sa otvoriť UI súbor: {uifile}")
 
-    # PySide6 QUiLoader vytvorí nové samostatné okno v pamäti
-    loaded_widget = loader.load(ui_file, baseinstance)
-    ui_file.close()
+    try:
+        loaded_widget = loader.load(ui_file)
+    finally:
+        ui_file.close()
+        loader._baseinstance = None
 
-    if baseinstance:
-        # 1. Skopírujeme všetky nájdené objekty na baseinstance (self)
-        for child in loaded_widget.findChildren(object):
+    if baseinstance is not None:
+        for child in baseinstance.findChildren(QObject):
             name = child.objectName()
-            if name:
+            if name and not name.startswith("qt_") and not hasattr(baseinstance, name):
                 setattr(baseinstance, name, child)
 
-        # 2. Presunieme hlavný layout na baseinstance
-        if isinstance(baseinstance, QWidget) and hasattr(loaded_widget, 'layout'):
-            layout = loaded_widget.layout()
-            if layout:
-                baseinstance.setLayout(layout)
-
-        # 3. Napojíme sloty pre signály (napr. tlačidlá)
         QMetaObject.connectSlotsByName(baseinstance)
         return baseinstance
-    
+
     return loaded_widget
+
 
 class PyQtToPySideFinder(MetaPathFinder, Loader):
     """
@@ -60,47 +88,42 @@ class PyQtToPySideFinder(MetaPathFinder, Loader):
     """
     def find_spec(self, fullname, path, target=None):
         if fullname == 'PyQt6' or fullname.startswith('PyQt6.'):
-            return importlib.util.spec_from_loader(fullname, self)
+            return importlib.util.spec_from_loader(
+                fullname,
+                self,
+                is_package=(fullname == 'PyQt6')
+            )
         return None
 
     def create_module(self, spec):
         pyside_name = spec.name.replace('PyQt6', 'PySide6')
 
-        # Špeciálny preklad pre 'uic' modul
         if pyside_name == 'PySide6.uic':
-            import types
-            fake_uic = types.ModuleType("uic")
+            fake_uic = types.ModuleType("PyQt6.uic")
             fake_uic.loadUi = _pyside_load_ui_mimic
             return fake_uic
 
-        # Načítanie skutočného PySide modulu
         try:
             mod = importlib.import_module(pyside_name)
         except ImportError:
-            raise ImportError(f"Nepodarilo sa preložiť '{spec.name}', ekvivalent '{pyside_name}' chýba v PySide6.")
+            raise ImportError(
+                f"Nepodarilo sa preložiť '{spec.name}', ekvivalent '{pyside_name}' chýba v PySide6."
+            )
 
-        # Mapovanie PyQt špecifík na PySide6 ekvivalenty
         if pyside_name == 'PySide6.QtCore':
-            mod.pyqtSignal = mod.Signal
-            mod.pyqtSlot = mod.Slot
+            if not hasattr(mod, "pyqtSignal"):
+                mod.pyqtSignal = mod.Signal
+            if not hasattr(mod, "pyqtSlot"):
+                mod.pyqtSlot = mod.Slot
 
-        # -------------------------------------------------------------------
-        # OPRAVA: top-level "PyQt6" NESMIE byť priamo vrátený reálny PySide6
-        # modul. Ten by mal __name__ == "PySide6", a Python by pri
-        # "from PyQt6 import uic" (fromlist-import) potom hľadal "PySide6.uic"
-        # namiesto "PyQt6.uic" (lebo fromlist-mechanizmus interne používa
-        # module.__name__, nie pôvodne požadovaný názov). Vytvoríme preto
-        # samostatný proxy modul s __name__ == "PyQt6" a explicitne mu
-        # nastavíme atribút 'uic', aby sa fromlist-fallback import vôbec
-        # nemusel spúšťať.
-        # -------------------------------------------------------------------
         if spec.name == 'PyQt6':
-            import types
             proxy = types.ModuleType('PyQt6')
             proxy.__dict__.update(mod.__dict__)
             proxy.__name__ = 'PyQt6'
+            proxy.__package__ = 'PyQt6'
+            proxy.__path__ = getattr(mod, '__path__', [])
 
-            fake_uic = types.ModuleType("uic")
+            fake_uic = types.ModuleType("PyQt6.uic")
             fake_uic.loadUi = _pyside_load_ui_mimic
             proxy.uic = fake_uic
             sys.modules['PyQt6.uic'] = fake_uic
@@ -116,19 +139,7 @@ class PyQtToPySideFinder(MetaPathFinder, Loader):
 def _module_fully_available(dotted_name: str) -> bool:
     """
     Bezpečná náhrada za importlib.util.find_spec() pre dotované názvy
-    (napr. "PyQt6.QtWidgets").
-
-    DÔVOD OPRAVY:
-    Ak rodičovský balík (napr. "PyQt6") na sys.path neexistuje VÔBEC
-    (žiadny priečinok, žiadny zvyšok, žiadny namespace package), tak
-    importlib.util.find_spec("PyQt6.QtWidgets") nevráti None, ale priamo
-    vyhodí ModuleNotFoundError. Presne to sa stáva v zabalenej PyInstaller
-    aplikácii, kde po PyQt6 nie je ani stopa.
-
-    Táto funkcia danú výnimku korektne odchytí a v takom prípade vráti
-    False – takže sa kód správa rovnako, nech je vo venv (alebo .exe)
-    čokoľvek: PyQt6 plne nainštalovaný, úplne chýbajúci, alebo len zvyšok
-    po starej (od)instalácii.
+    (napr. "PyQt6.QtWidgets"), ktorá bezpečne odchytí ModuleNotFoundError.
     """
     try:
         return importlib.util.find_spec(dotted_name) is not None
@@ -137,9 +148,6 @@ def _module_fully_available(dotted_name: str) -> bool:
 
 
 def setup_qt_environment():
-    # OPRAVA: Obe kontroly idú cez _module_fully_available(), ktorá
-    # bezpečne odchytí ModuleNotFoundError, keď balík úplne chýba
-    # (typicky v PyInstaller .exe bez akejkoľvek stopy po PyQt6).
     has_pyqt6 = _module_fully_available("PyQt6.QtWidgets")
     has_pyside6 = _module_fully_available("PySide6.QtWidgets")
 
@@ -149,12 +157,11 @@ def setup_qt_environment():
 
     if has_pyside6:
         print("[Qt Framework] PyQt6 nenájdený. Aktivovaný PySide6 Most (Compatibility Bridge).")
-        # Nasadíme zachytávač na 1. miesto, aby prebil prípadné zvyšky zmazaného PyQt6
         sys.meta_path.insert(0, PyQtToPySideFinder())
     else:
-        print("\n" + "="*60)
+        print("\n" + "=" * 60)
         print("[KRITICKÁ CHYBA] Nebol nájdený žiadny grafický framework!")
         print("Musíš nainštalovať buď PyQt6 alebo PySide6 vo svojom Venv.")
         print("Príkaz: pip install PySide6")
-        print("="*60 + "\n")
+        print("=" * 60 + "\n")
         sys.exit(1)

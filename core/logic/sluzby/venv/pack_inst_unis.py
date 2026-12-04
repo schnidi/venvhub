@@ -9,7 +9,7 @@ from typing import Callable, Optional
 from core.core_states import PackageOperationStatus
 from core.logic.sluzby.language_bridge import LanguageBridge
 from core.logic.sluzby.apt_logic import AptLogic
-from core.logic.sluzby.apt_state import AptState, AptStatusEvent
+from core.logic.sluzby.venv.pack_operation_state import AptState, AptStatusEvent
 from core.logic.commands.command_factory import PackageManagerFactory
 
 
@@ -369,7 +369,8 @@ class PackageOperationsService:
         venv_path: str, 
         packages: list[str], 
         log_callback: Callable[[str], None],
-        status_callback: Optional[Callable[[AptStatusEvent], None]] = None
+        status_callback: Optional[Callable[[AptStatusEvent], None]] = None,
+        operation_state: AptState = AptState.IDLE
     ) -> PackageOperationStatus:
         rich_handler = cls._create_rich_status_handler(log_callback)
 
@@ -401,22 +402,25 @@ class PackageOperationsService:
         released_reqs = []
 
         # 1. KONTROLA BEZPEČNOSTI PRED ZMAZANÍM
-        for pkg in packages:
-            clean_name = AptLogic._extract_package_name(pkg)
-            if not clean_name: 
-                continue
+        # Pri obnove snapshotu (SNAPSHOT_REMOVING) sa ochrana requirements.txt preskakuje,
+        # pretože snapshot je autorita a určuje finálny stav kontajnera.
+        if operation_state != AptState.SNAPSHOT_REMOVING:
+            for pkg in packages:
+                clean_name = AptLogic._extract_package_name(pkg)
+                if not clean_name: 
+                    continue
 
-            is_safe, err_msg = AptLogic.verify_uninstall_safety(
-                venv_path, 
-                core, 
-                clean_name,
-                status_callback=_unified_status
-            )
+                is_safe, err_msg = AptLogic.verify_uninstall_safety(
+                    venv_path, 
+                    core, 
+                    clean_name,
+                    status_callback=_unified_status
+                )
 
-            if not is_safe:
-                return PackageOperationStatus.BLOCKED
+                if not is_safe:
+                    return PackageOperationStatus.BLOCKED
 
-            released_reqs.extend(AptLogic.get_requires_for_package(venv_path, clean_name, core.package_manager))
+                released_reqs.extend(AptLogic.get_requires_for_package(venv_path, clean_name, core.package_manager))
 
         # 2. FYZICKÁ ODINŠTALÁCIA
         manager_type = getattr(core, "package_manager", "pip")

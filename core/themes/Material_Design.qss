@@ -250,7 +250,21 @@ QTextEdit {
 /* ============================================= */
 /* === OHRANIČENIE FRAMELESS OKIEN (POP-UPS) === */
 /* ============================================= */
-#VSCodeUserWindow, #LocalPackagesWindow, #PipManagerWindow, #PipEWindow, #AboutDialog, #ProgressDialog, #MasterManager, #BuildLogDialog, #CustomMessageBox {
+#VSCodeUserWindow, 
+#LocalPackagesWindow, 
+#PipManagerWindow, 
+#VenvTreeWindow, 
+#PipEWindow, 
+#LinkerActionLogDialog,
+#AboutDialog, 
+#ProgressDialog, 
+#MasterManager, 
+#BuildLogDialog, 
+#CustomMessageBox, 
+#PackageSecurityAuditDialog, 
+#SecurityFixLogDialog, 
+#SnapshotWindow, 
+#SnapshotActionLogDialog {
     background-color: #ffffff;
     border: 1px solid #2196f3; 
 }

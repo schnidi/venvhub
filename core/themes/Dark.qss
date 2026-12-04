@@ -261,9 +261,22 @@ QTextEdit {
 /* ============================================= */
 /* === OHRANIČENIE FRAMELESS OKIEN (POP-UPS) === */
 /* ============================================= */
-#VSCodeUserWindow, #LocalPackagesWindow, #PipManagerWindow, #PipEWindow, #AboutDialog, #ProgressDialog, #MasterManager, #BuildLogDialog, #CustomMessageBox {
-    background-color: #1e1e1e;
-    border: 1px solid #858686; /* VS Code modrý okraj okna */
+#VSCodeUserWindow, 
+#LocalPackagesWindow, 
+#PipManagerWindow, 
+#VenvTreeWindow, 
+#PipEWindow, 
+#LinkerActionLogDialog,
+#AboutDialog, 
+#ProgressDialog, 
+#MasterManager, 
+#BuildLogDialog, 
+#CustomMessageBox, 
+#PackageSecurityAuditDialog, 
+#SecurityFixLogDialog, 
+#SnapshotWindow, 
+#SnapshotActionLogDialog {
+        border: 1px solid #858686; /* VS Code modrý okraj okna */
 }
 
 /* Samostatné pravidlo pre MiniBar na vypnutie rámčeka */

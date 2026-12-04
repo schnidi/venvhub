@@ -1,0 +1,301 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>SnapshotWindow</class>
+ <widget class="QDialog" name="SnapshotWindow">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>1000</width>
+    <height>650</height>
+   </rect>
+  </property>
+  <property name="windowTitle">
+   <string>Správa snapshotov kontajnera (Venv)</string>
+  </property>
+  <layout class="QVBoxLayout" name="main_layout">
+   <property name="spacing">
+    <number>0</number>
+   </property>
+   <property name="leftMargin">
+    <number>0</number>
+   </property>
+   <property name="topMargin">
+    <number>0</number>
+   </property>
+   <property name="rightMargin">
+    <number>0</number>
+   </property>
+   <property name="bottomMargin">
+    <number>0</number>
+   </property>
+   <item>
+    <widget class="QWidget" name="content_container" native="true">
+     <layout class="QVBoxLayout" name="content_layout">
+      <property name="spacing">
+       <number>12</number>
+      </property>
+      <property name="leftMargin">
+       <number>15</number>
+      </property>
+      <property name="topMargin">
+       <number>12</number>
+      </property>
+      <property name="rightMargin">
+       <number>15</number>
+      </property>
+      <property name="bottomMargin">
+       <number>15</number>
+      </property>
+      
+      <!-- HORNÁ LIŠTA: AKCIE A VYTVORENIE SNAPSHOTU -->
+      <item>
+       <layout class="QHBoxLayout" name="toolbar_layout">
+        <item>
+         <widget class="QLabel" name="lbl_header">
+          <property name="font">
+           <font>
+            <pointsize>12</pointsize>
+            <weight>75</weight>
+            <bold>true</bold>
+           </font>
+          </property>
+          <property name="text">
+           <string>Body obnovy (Snapshoty) pre venv: ---</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <spacer name="spacer_toolbar">
+          <property name="orientation">
+           <enum>Qt::Horizontal</enum>
+          </property>
+          <property name="sizeHint" stdset="0">
+           <size>
+            <width>40</width>
+            <height>20</height>
+           </size>
+          </property>
+         </spacer>
+        </item>
+        <item>
+         <widget class="QPushButton" name="btn_create_snapshot">
+          <property name="minimumSize">
+           <size>
+            <width>180</width>
+            <height>35</height>
+           </size>
+          </property>
+          <property name="font">
+           <font>
+            <weight>75</weight>
+            <bold>true</bold>
+           </font>
+          </property>
+          <property name="text">
+           <string>📷 Vytvoriť nový snapshot</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QPushButton" name="btn_refresh">
+          <property name="minimumSize">
+           <size>
+            <width>40</width>
+            <height>35</height>
+           </size>
+          </property>
+          <property name="text">
+           <string>🔄</string>
+          </property>
+         </widget>
+        </item>
+       </layout>
+      </item>
+
+      <!-- SPLITTER: ZOZNAM VĽAVO, DETAIL A DIFF VPRAVO -->
+      <item>
+       <widget class="QSplitter" name="splitter">
+        <property name="orientation">
+         <enum>Qt::Horizontal</enum>
+        </property>
+        <property name="childrenCollapsible">
+         <bool>false</bool>
+        </property>
+        
+        <!-- ĽAVÁ STRANA: TABUĽKA SNAPSHOTOV -->
+        <widget class="QTableWidget" name="table_snapshots">
+         <property name="editTriggers">
+          <set>QAbstractItemView::NoEditTriggers</set>
+         </property>
+         <property name="selectionMode">
+          <enum>QAbstractItemView::SingleSelection</enum>
+         </property>
+         <property name="selectionBehavior">
+          <enum>QAbstractItemView::SelectRows</enum>
+         </property>
+         <attribute name="horizontalHeaderStretchLastSection">
+          <bool>true</bool>
+         </attribute>
+         <column>
+          <property name="text">
+           <string>Názov / Dátum</string>
+          </property>
+         </column>
+         <column>
+          <property name="text">
+           <string>Balíčkov</string>
+          </property>
+         </column>
+        </widget>
+
+        <!-- PRAVÁ STRANA: DETAIL A AKCIE -->
+        <widget class="QWidget" name="detail_panel" native="true">
+         <layout class="QVBoxLayout" name="detail_layout">
+          <property name="leftMargin">
+           <number>10</number>
+          </property>
+          <property name="topMargin">
+           <number>0</number>
+          </property>
+          <property name="rightMargin">
+           <number>0</number>
+          </property>
+          <property name="bottomMargin">
+           <number>0</number>
+          </property>
+          <item>
+           <widget class="QLabel" name="lbl_detail_title">
+            <property name="font">
+             <font>
+              <weight>75</weight>
+              <bold>true</bold>
+             </font>
+            </property>
+            <property name="text">
+             <string>Analýza rozdielov (Diff) a obsah snapshotu</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QTextEdit" name="txt_detail">
+            <property name="readOnly">
+             <bool>true</bool>
+            </property>
+            <property name="font">
+             <font>
+              <family>Consolas</family>
+              <pointsize>10</pointsize>
+             </font>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <layout class="QHBoxLayout" name="actions_panel_layout">
+            <item>
+             <widget class="QPushButton" name="btn_delete_snapshot">
+              <property name="minimumSize">
+               <size>
+                <width>130</width>
+                <height>35</height>
+               </size>
+              </property>
+              <property name="styleSheet">
+               <string>color: #e74c3c;</string>
+              </property>
+              <property name="text">
+               <string>❌ Zmazať snapshot</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <spacer name="spacer_actions">
+              <property name="orientation">
+               <enum>Qt::Horizontal</enum>
+              </property>
+              <property name="sizeHint" stdset="0">
+               <size>
+                <width>40</width>
+                <height>20</height>
+               </size>
+              </property>
+             </spacer>
+            </item>
+            <item>
+             <widget class="QPushButton" name="btn_apply_snapshot">
+              <property name="minimumSize">
+               <size>
+                <width>180</width>
+                <height>35</height>
+               </size>
+              </property>
+              <property name="font">
+               <font>
+                <weight>75</weight>
+                <bold>true</bold>
+               </font>
+              </property>
+              <property name="styleSheet">
+               <string>background-color: #2ecc71; color: white;</string>
+              </property>
+              <property name="text">
+               <string>🔄 Obnoviť kontajner (Rollback)</string>
+              </property>
+             </widget>
+            </item>
+           </layout>
+          </item>
+         </layout>
+        </widget>
+       </widget>
+      </item>
+
+      <!-- SPODNÁ PÄTA: STAV A ZATVORENIE -->
+      <item>
+       <layout class="QHBoxLayout" name="footer_layout">
+        <item>
+         <widget class="QLabel" name="lbl_status">
+          <property name="styleSheet">
+           <string>color: #888888; font-size: 11px;</string>
+          </property>
+          <property name="text">
+           <string>Pripravený.</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <spacer name="spacer_footer">
+          <property name="orientation">
+           <enum>Qt::Horizontal</enum>
+          </property>
+          <property name="sizeHint" stdset="0">
+           <size>
+            <width>40</width>
+            <height>20</height>
+           </size>
+          </property>
+         </spacer>
+        </item>
+        <item>
+         <widget class="QPushButton" name="btn_close">
+          <property name="minimumSize">
+           <size>
+            <width>110</width>
+            <height>30</height>
+           </size>
+          </property>
+          <property name="text">
+           <string>Zavrieť</string>
+          </property>
+         </widget>
+        </item>
+       </layout>
+      </item>
+
+     </layout>
+    </widget>
+   </item>
+  </layout>
+ </widget>
+ <resources/>
+</ui>
