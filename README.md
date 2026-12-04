@@ -124,6 +124,8 @@ What if you finish the project and want to deliver it to a client or push it to 
 
 * **PyInstaller (.exe) Ready:** When building an executable `.exe` from your project, the Linker automatically bundles all linked code and related assets into the build—no manual path configuration needed.
 
+---
+
 #### 🔗 Editable Installs (`pip -e`)
 Share your custom code and libraries across multiple projects without constantly copying them:
 * **Editable Packages Manager:** A dedicated UI for managing `pip install -e` projects, fully protected by the APT logic (preventing accidental uninstallation of shared core libraries).
