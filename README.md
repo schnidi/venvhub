@@ -24,7 +24,7 @@ VenvHub Pro is a comprehensive, IDE-agnostic management tool for Python develope
 ![VenvHub Interactive Dependency Tree Window](assets/pictures/tree2.png)
 
 
-![VenvHub Snapshot Window](assets/pictures/snapshot.jpg)
+![VenvHub Snapshot Window](assets/pictures/snapshot.png)
 
 
 ![VenvHub Security audit Window](assets/pictures/secu1.png)
@@ -123,6 +123,8 @@ What if you finish the project and want to deliver it to a client or push it to 
 * **USB & Portable Ready:** Moving your projects on a USB drive across different machines? If drive letters change (e.g., from `D:\` to `E:\`), the Linker automatically repairs all paths without manual intervention.
 
 * **PyInstaller (.exe) Ready:** When building an executable `.exe` from your project, the Linker automatically bundles all linked code and related assets into the build—no manual path configuration needed.
+
+---
 
 #### 🔗 Editable Installs (`pip -e`)
 Share your custom code and libraries across multiple projects without constantly copying them:
