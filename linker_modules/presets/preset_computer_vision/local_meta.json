@@ -1,0 +1,14 @@
+{
+    "name": "👁️ Computer Vision",
+    "version": "1.0.0",
+    "short_description": "Tools for image processing and object detection.",
+    "requires_local": [],
+    "requires_pip": [
+        "opencv-python",
+        "pillow",
+        "scikit-image",
+        "ultralytics",
+        "torch",
+        "torchvision"
+    ]
+}

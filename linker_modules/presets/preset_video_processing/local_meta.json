@@ -1,0 +1,13 @@
+{
+    "name": "🎬 Video Processing",
+    "version": "1.0.0",
+    "short_description": "Edit and process video.",
+    "requires_local": [],
+    "requires_pip": [
+        "moviepy",
+        "imageio",
+        "opencv-python",
+        "pillow",
+        "numpy"
+    ]
+}

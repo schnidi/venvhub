@@ -1,0 +1,14 @@
+{
+    "name": "⚛️ Physics Simulation",
+    "version": "1.0.0",
+    "short_description": "Simulate physical systems in Python.",
+    "requires_local": [],
+    "requires_pip": [
+        "scipy",
+        "sympy",
+        "numpy",
+        "pint",
+        "matplotlib",
+        "qutip"
+    ]
+}

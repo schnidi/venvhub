@@ -1,0 +1,14 @@
+{
+    "name": "🗄️ VS Code: SQL & Databases",
+    "version": "1.0.0",
+    "short_description": "SQLite Viewer, SQLTools a PostgreSQL podpora priamo v editore.",
+    "requires_local": [],
+    "requires_pip": [],
+    "vscode_integration": {
+        "extensions": [
+            "qwtel.sqlite-viewer",
+            "mtxr.sqltools",
+            "ms-ossdata.vscode-pgsql"
+        ]
+    }
+}

@@ -1,0 +1,15 @@
+{
+    "name": "🔭 Astronomy & Astrophysics",
+    "version": "1.0.0",
+    "short_description": "Python tools for astronomy and astrophysics.",
+    "requires_local": [],
+    "requires_pip": [
+        "astropy",
+        "astroquery",
+        "astroplan",
+        "reproject",
+        "matplotlib",
+        "numpy",
+        "scipy"
+    ]
+}

@@ -1,0 +1,14 @@
+{
+    "name": "📈 Time Series (Deep Learning)",
+    "version": "1.0.0",
+    "short_description": "Neural network-based time series forecasting.",
+    "requires_local": [],
+    "requires_pip": [
+        "pytorch-forecasting",
+        "darts",
+        "neuralforecast",
+        "gluonts",
+        "transformers",
+        "torch"
+    ]
+}

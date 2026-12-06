@@ -1,0 +1,13 @@
+{
+    "name": "🌐 Web API (FastAPI)",
+    "version": "1.0.0",
+    "short_description": "Build modern, high-performance REST APIs.",
+    "requires_local": [],
+    "requires_pip": [
+        "fastapi",
+        "uvicorn",
+        "sqlalchemy",
+        "pydantic",
+        "python-dotenv"
+    ]
+}

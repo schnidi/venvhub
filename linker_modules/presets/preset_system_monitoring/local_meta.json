@@ -1,0 +1,16 @@
+{
+    "name": "🖥️ System & Hardware Tools",
+    "version": "1.0.0",
+    "short_description": "OS metrics, hardware info, processes and system integration.",
+    "requires_local": [],
+    "requires_pip": [
+        "psutil",
+        "watchdog",
+        "rich",
+        "wmi; sys_platform == 'win32'",
+        "pywin32; sys_platform == 'win32'",
+        "pycaw; sys_platform == 'win32'",
+        "dbus-fast; sys_platform == 'linux'",
+        "distro; sys_platform == 'linux'"
+    ]
+}

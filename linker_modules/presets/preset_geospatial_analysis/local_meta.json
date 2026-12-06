@@ -1,0 +1,14 @@
+{
+    "name": "🗺️ Geospatial Analysis",
+    "version": "1.0.0",
+    "short_description": "Work with geographic data.",
+    "requires_local": [],
+    "requires_pip": [
+        "geopandas",
+        "shapely",
+        "folium",
+        "rasterio",
+        "pyproj",
+        "pandas"
+    ]
+}

@@ -1,0 +1,12 @@
+{
+    "name": "☁️ AWS Cloud",
+    "version": "1.0.0",
+    "short_description": "Interact with AWS services.",
+    "requires_local": [],
+    "requires_pip": [
+        "boto3",
+        "botocore",
+        "awscli",
+        "python-dotenv"
+    ]
+}

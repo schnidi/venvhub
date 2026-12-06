@@ -1,0 +1,11 @@
+{
+    "name": "🎮 Game Dev (Pygame)",
+    "version": "1.0.0",
+    "short_description": "Build 2D games with Pygame — a mature, beginner-friendly cross-platform game library.",
+    "requires_local": [],
+    "requires_pip": [
+        "pygame",
+        "numpy",
+        "pillow"
+    ]
+}

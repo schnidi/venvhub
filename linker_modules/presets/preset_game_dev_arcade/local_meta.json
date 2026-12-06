@@ -1,0 +1,11 @@
+{
+    "name": "🎮 Game Dev (Arcade)",
+    "version": "1.0.0",
+    "short_description": "Modern 2D game development with Arcade — a cleaner, Pythonic alternative to Pygame.",
+    "requires_local": [],
+    "requires_pip": [
+        "arcade",
+        "pillow",
+        "numpy"
+    ]
+}

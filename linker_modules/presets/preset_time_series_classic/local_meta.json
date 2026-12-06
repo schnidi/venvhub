@@ -1,0 +1,15 @@
+{
+    "name": "📈 Time Series (Classic)",
+    "version": "1.0.0",
+    "short_description": "Statistical time series analysis and forecasting.",
+    "requires_local": [],
+    "requires_pip": [
+        "statsmodels",
+        "pmdarima",
+        "prophet",
+        "sktime",
+        "tsfresh",
+        "pandas",
+        "scikit-learn"
+    ]
+}

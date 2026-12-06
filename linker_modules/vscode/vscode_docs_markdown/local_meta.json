@@ -1,0 +1,16 @@
+{
+    "name": "📚 VS Code: Markdown, Mermaid & Draw.io",
+    "version": "1.0.0",
+    "short_description": "Kompletné nástroje pre dokumentáciu, diagramy a PDF náhľad.",
+    "requires_local": [],
+    "requires_pip": [],
+    "vscode_integration": {
+        "extensions": [
+            "yzhang.markdown-all-in-one",
+            "bierner.markdown-mermaid",
+            "davidanson.vscode-markdownlint",
+            "hediet.vscode-drawio",
+            "tomoki1207.pdf"
+        ]
+    }
+}

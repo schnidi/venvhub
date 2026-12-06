@@ -1,0 +1,14 @@
+{
+    "name": "🛠️ Modern Dev (Ruff)",
+    "version": "1.0.0",
+    "short_description": "Fast modern Python tooling.",
+    "requires_local": [],
+    "requires_pip": [
+        "ruff",
+        "mypy",
+        "pytest",
+        "pytest-cov",
+        "pre-commit",
+        "black"
+    ]
+}

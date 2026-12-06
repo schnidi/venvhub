@@ -1,0 +1,17 @@
+{
+    "name": "VS Code Pretty Icons",
+    "version": "1.0.0",
+    "short_description": "Automatická aktivácia Material Icon Theme pre VS Code aj Cursor",
+    "requires_pip": [],
+    "requires_local": [],
+    "vscode_integration": {
+        "extensions": [
+            "PKief.material-icon-theme"
+        ],
+        "settings": {
+            "workbench.iconTheme": "material-icon-theme"
+        },
+        "tasks": [],
+        "keybindings": []
+    }
+}

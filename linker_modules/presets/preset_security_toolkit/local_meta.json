@@ -1,0 +1,13 @@
+{
+    "name": "🔐 Security Toolkit",
+    "version": "1.0.0",
+    "short_description": "Security and cryptography tools.",
+    "requires_local": [],
+    "requires_pip": [
+        "cryptography",
+        "bcrypt",
+        "pyjwt",
+        "python-nmap",
+        "scapy"
+    ]
+}

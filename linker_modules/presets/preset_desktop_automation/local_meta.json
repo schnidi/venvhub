@@ -1,0 +1,16 @@
+{
+    "name": "🤖 Desktop Automation",
+    "version": "1.0.0",
+    "short_description": "Cross-platform GUI, screen, keyboard and window automation.",
+    "requires_local": [],
+    "requires_pip": [
+        "pyautogui",
+        "mss",
+        "pyperclip",
+        "psutil",
+        "pywin32; sys_platform == 'win32'",
+        "pywinauto; sys_platform == 'win32'",
+        "python-xlib; sys_platform == 'linux'",
+        "evdev; sys_platform == 'linux'"
+    ]
+}

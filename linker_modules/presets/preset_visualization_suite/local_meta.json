@@ -1,0 +1,13 @@
+{
+    "name": "📊 Visualization Suite",
+    "version": "1.0.0",
+    "short_description": "Advanced data visualization libraries.",
+    "requires_local": [],
+    "requires_pip": [
+        "matplotlib",
+        "seaborn",
+        "plotly",
+        "bokeh",
+        "altair"
+    ]
+}

@@ -1,0 +1,13 @@
+{
+    "name": "🌐 Web App (Flask)",
+    "version": "1.0.0",
+    "short_description": "Lightweight and flexible web framework.",
+    "requires_local": [],
+    "requires_pip": [
+        "flask",
+        "sqlalchemy",
+        "flask-cors",
+        "gunicorn; sys_platform != 'win32'",
+        "waitress; sys_platform == 'win32'"
+    ]
+}

@@ -1,0 +1,15 @@
+{
+    "name": "💰 Financial LLM",
+    "version": "1.0.0",
+    "short_description": "Fine-tune large language models for financial applications.",
+    "requires_local": [],
+    "requires_pip": [
+        "transformers",
+        "datasets",
+        "peft",
+        "bitsandbytes",
+        "accelerate",
+        "sentencepiece",
+        "torch"
+    ]
+}

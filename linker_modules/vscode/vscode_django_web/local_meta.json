@@ -1,0 +1,29 @@
+{
+    "name": "🕸️ VS Code: Django & Templates",
+    "version": "1.0.0",
+    "short_description": "Zvýrazňovanie Django šablón, HTML/CSS a Live Server.",
+    "requires_local": [],
+    "requires_pip": [],
+    "vscode_integration": {
+        "extensions": [
+            "batisteo.vscode-django",
+            "ecmel.vscode-html-css",
+            "pranaygp.vscode-css-peek",
+            "ritwickdey.LiveServer"
+        ],
+        "settings": {
+            "files.associations": {
+                "**/templates/**/*.html": "django-html",
+                "**/*.djhtml": "django-html"
+            }
+        },
+        "tasks": [
+            {
+                "label": "Django: Runserver",
+                "type": "shell",
+                "command": "python manage.py runserver",
+                "problemMatcher": []
+            }
+        ]
+    }
+}

@@ -1,0 +1,13 @@
+{
+    "name": "🧪 JupyterLab Full",
+    "version": "1.0.0",
+    "short_description": "Complete JupyterLab setup with interactive widgets.",
+    "requires_local": [],
+    "requires_pip": [
+        "jupyterlab",
+        "ipywidgets",
+        "numpy",
+        "pandas",
+        "matplotlib"
+    ]
+}
