@@ -126,6 +126,100 @@ What if you finish the project and want to deliver it to a client or push it to 
 
 ---
 
+### 🚀 Turnkey Tech Presets & IDE Workspaces (1-Click Ecosystem)
+
+Setting up a specialized Python project traditionally requires repetitive configuration: searching for compatible libraries, debugging dependency conflicts, finding the right extensions in VS Code or Cursor AI, and configuring linters, formatters, tasks, and keybindings.
+
+VenvHub Pro completely eliminates this overhead. Built directly on top of the **Linker Architecture**, the system provides over 50 pre-configured, modular **Technology Presets** and **IDE Toolkits**.
+
+> 📂 **Source & Module Directory:**  
+> All ready-to-use modules are maintained in [`linker_modules/`](https://github.com/schnidi/venvhub/tree/main/linker_modules) inside the project repository, or locally in your VenvHub installation folder under `linker_modules/presets/` and `linker_modules/vscode/`.
+
+#### 💡 How It Works in 3 Steps:
+1. **Select & Check:** In the VenvHub Manager, choose your project and simply check the desired Presets (e.g., `preset_web_api_fastapi`) and IDE Toolkits (e.g., `vscode_icons`, `vscode_python_ruff_modern`).
+2. **Instant Configuration:** VenvHub's engine immediately pulls and installs all required dependencies into your active environment using the ultra-fast `uv` or standard `pip` installer. Concurrently, it configures your editor workspace (`.vscode/settings.json`), installs IDE extensions silently via CLI, and sets up project tasks.
+3. **Clean Unlinking (Zero-Footprint Autoremove):** When your project or experiment is finished, simply uncheck the modules. VenvHub safely purges orphaned packages through its APT Reconciliation engine and cleanly removes editor settings without altering your custom code.
+
+---
+
+#### 💻 IDE Toolkits (VS Code & Cursor AI Configuration)
+
+These modules directly configure your editor environment, silently install official extensions, and set up optimal workspace preferences:
+
+| Folder / Module | Installed Extensions (Extension IDs) | Editor Configuration & Benefits |
+| :--- | :--- | :--- |
+| `vscode_icons`<br>`vscode_theme_icons` | `PKief.material-icon-theme`<br>`vscode-icons-team.vscode-icons` | Sets `workbench.iconTheme` to Material Icons, registers the dedicated shortcut (`Ctrl+K I`), and enables adaptive folder/file iconography. |
+| `vscode_python_core` | `ms-python.python`<br>`ms-python.vscode-pylance`<br>`ms-python.debugpy` | Core Python foundation: automatic binding to the active venv interpreter, Pylance IntelliSense, and integrated Debugpy debugging. |
+| `vscode_python_ruff_modern` | `charliermarsh.ruff` | Configures Ruff as the default editor formatter (`editor.defaultFormatter`), enables format-on-save, and automates import organization. |
+| `vscode_python_classic_formatters` | `ms-python.black-formatter`<br>`ms-python.isort`<br>`ms-python.flake8` | Classic tooling: independent linting via Flake8, import sorting via isort, and code formatting via Black. |
+| `vscode_jupyter_data` | `ms-toolsai.jupyter`<br>`ms-toolsai.jupyter-keymap`<br>`ms-toolsai.vscode-jupyter-cell-tags`<br>`ms-toolsai.data-wrangler` | Complete interactive `.ipynb` notebook workflow, in-editor cell execution, and visual DataFrame exploration with Data Wrangler. |
+| `vscode_docker_devops` | `ms-azuretools.vscode-docker` | Syntax highlighting and linting for Dockerfile/compose files, container and image management directly from the sidebar. |
+| `vscode_git_pro` | `eamodio.gitlens`<br>`donjayamanne.githistory` | Inline git-blame annotations, visual branch comparison, commit exploration, and complete repository history tracking. |
+| `vscode_database_sql` | `mtxr.sqltools`<br>`ckolkman.vscode-postgres`<br>`qwtel.sqlite-viewer` | In-editor SQLite and PostgreSQL database inspection, visual table browsing, and interactive SQL query execution. |
+| `vscode_web_api_tools` | `humao.rest-client`<br>`42crunch.vscode-openapi` | Native HTTP/REST testing from `.http` files, request replay, and OpenAPI/Swagger schema validation. |
+| `vscode_django_web` | `batisteo.vscode-django` | Full syntax support, tags, filters, and code completion for Django HTML templates (`{% %}`, `{{ }}`). |
+| `vscode_docs_markdown` | `yzhang.markdown-all-in-one`<br>`shd101wyy.markdown-preview-enhanced` | Live bi-directional markdown preview, automatic Table of Contents (TOC) generation, and KaTeX math formula rendering. |
+| `vscode_productivity_lens` | `gruntfuggly.todo-tree`<br>`alefragnani.Bookmarks` | Centralized `TODO:` / `FIXME:` tree viewer and numbered line bookmarking for rapid code navigation. |
+
+---
+
+#### 📦 Technology Presets (Python Environment Stacks)
+
+These presets automatically install cohesive sets of libraries into your virtual environment with verified compatibility:
+
+| Category | Folder / Module | Included Python Packages | Primary Focus & Description |
+| :--- | :--- | :--- | :--- |
+| **AI, ML & NLP** | `preset_ml_starter` | `scikit-learn`, `numpy`, `pandas`, `joblib`, `scipy` | Foundational machine learning algorithms, regression, classification, and model persistence. |
+| | `preset_deep_learning_pytorch` | `torch`, `torchvision`, `torchaudio`, `accelerate` | GPU-accelerated deep neural networks and distributed model training. |
+| | `preset_deep_learning_jax` | `jax`, `jaxlib`, `flax`, `optax` | Google's high-performance numerical computing and differentiable programming stack. |
+| | `preset_llm_app_starter` | `langchain`, `langchain-community`, `llama-index`, `openai`, `tiktoken` | Context-aware LLM orchestration, RAG architectures, and vector embeddings. |
+| | `preset_nlp_transformers` | `transformers`, `datasets`, `tokenizers`, `huggingface-hub`, `sentencepiece` | State-of-the-art transformer models (LLaMA, BERT, Mistral, Whisper). |
+| | `preset_nlp_toolkit` | `spacy`, `nltk`, `gensim`, `textblob` | Classical NLP pipelines, POS tagging, lemmatization, and sentiment analysis. |
+| **Data & Analytics** | `preset_data_science_starter` | `pandas`, `numpy`, `matplotlib`, `seaborn`, `openpyxl` | Core tabular data manipulation, spreadsheet import/export, and standard charts. |
+| | `preset_data_science_full` | `pandas`, `polars`, `numpy`, `scipy`, `seaborn`, `plotly`, `statsmodels` | Comprehensive data science suite featuring the ultra-fast Polars engine. |
+| | `preset_data_engineering` | `polars`, `pyarrow`, `duckdb`, `sqlalchemy`, `pydantic` | High-speed ETL pipelines, columnar storage (Parquet), and in-process SQL analysis. |
+| | `preset_visualization_suite` | `plotly`, `seaborn`, `matplotlib`, `bokeh`, `altair` | High-impact static, dynamic, and interactive analytical plotting. |
+| | `preset_interactive_dashboard` | `streamlit`, `dash`, `panel`, `watchdog` | Pure Python web applications and analytical dashboards without frontend code. |
+| | `preset_jupyterlab_full` | `jupyterlab`, `ipywidgets`, `nbformat`, `notebook` | Complete notebook research environment with interactive UI widgets. |
+| | `preset_financial_analysis` | `yfinance`, `ta`, `pandas-datareader`, `quantstats` | Market data acquisition, algorithmic trading indicators, and portfolio performance analysis. |
+| | `preset_financial_llm` | `yfinance`, `langchain`, `chromadb`, `pydantic` | AI-powered analysis of SEC filings, earnings calls, and financial reports. |
+| | `preset_time_series_classic` | `statsmodels`, `prophet`, `pmdarima`, `sktime` | Traditional forecasting, seasonal decomposition, and auto-ARIMA algorithms. |
+| | `preset_time_series_deep_learning` | `darts`, `neuralprophet`, `torch` | Neural-network-driven time series modeling and sequential forecasting. |
+| **Web & APIs** | `preset_web_api_fastapi` | `fastapi`, `uvicorn[standard]`, `pydantic`, `httpx`, `python-multipart` | High-performance asynchronous RESTful APIs with auto-generated Swagger UI. |
+| | `preset_web_app_django` | `django`, `django-environ`, `psycopg2-binary`, `pillow` | Enterprise-grade full-stack web framework with integrated ORM and admin interface. |
+| | `preset_web_app_flask` | `flask`, `flask-sqlalchemy`, `flask-login`, `python-dotenv` | Lightweight, modular web services and microservice endpoints. |
+| | `preset_async_backend` | `aiohttp`, `anyio`, `asyncpg`, `aioredis`, `uvloop` | Asynchronous event-loop architecture, WebSockets, and non-blocking database operations. |
+| | `preset_full_stack_reflex` | `reflex` | Full-stack reactive web applications written entirely in pure Python. |
+| | `preset_web_scraping` | `beautifulsoup4`, `scrapy`, `playwright`, `selenium`, `lxml` | Automated web extraction, DOM parsing, and headless browser automation. |
+| **Vision & Media** | `preset_computer_vision` | `opencv-python`, `pillow`, `numpy` | Image filtering, morphological operations, matrix transformations, and camera streaming. |
+| | `preset_computer_vision_full` | `opencv-python-headless`, `albumentations`, `ultralytics`, `timm` | Real-time YOLO object detection, instance segmentation, and advanced augmentations. |
+| | `preset_audio_processing` | `librosa`, `soundfile`, `pydub`, `scipy` | Audio feature extraction, spectrogram generation, and format conversion. |
+| | `preset_video_processing` | `moviepy`, `opencv-python`, `imageio`, `ffmpeg-python` | Programmatic video editing, frame processing, and dynamic clipping. |
+| **Science & Research** | `preset_scientific_computing_scipy` | `scipy`, `numpy`, `sympy`, `mpmath` | Numerical calculus, linear algebra routines, and symbolic mathematics. |
+| | `preset_astronomy_astrophysics` | `astropy`, `astroquery`, `sunpy`, `photutils` | FITS image handling, celestial coordinate conversion, and stellar photometry. |
+| | `preset_bioinformatics` | `biopython`, `pysam`, `scanpy` | FASTA/FASTQ sequence alignment, genome annotation, and single-cell RNA analysis. |
+| | `preset_climate_earth_science` | `xarray`, `netcdf4`, `cartopy`, `cftime` | Multidimensional climate arrays, NetCDF geospatial modeling, and global mapping. |
+| | `preset_geospatial_analysis` | `geopandas`, `shapely`, `fiona`, `pyproj` | Vector spatial layers, shapefile operations, and geographic projection transformations. |
+| | `preset_computational_chemistry` | `rdkit`, `ase`, `mendeleev` | Cheminformatics, molecular descriptors, SMILES parsing, and atomic simulation. |
+| | `preset_physics_simulation` | `scipy`, `matplotlib`, `vpython`, `pymunk` | Particle dynamics, rigid-body physics, and 2D/3D numerical simulations. |
+| **Cloud & DevOps** | `preset_aws_cloud` | `boto3`, `botocore`, `s3transfer`, `awscli` | Amazon Web Services SDK integration (S3, SQS, DynamoDB, Lambda, IAM). |
+| | `preset_messaging_kafka` | `kafka-python`, `confluent-kafka` | Event-driven pub/sub messaging and high-throughput streaming pipelines. |
+| | `preset_security_toolkit` | `scapy`, `cryptography`, `paramiko`, `pyopenssl` | Packet inspection, custom protocol crafting, cryptography, and automated SSH tunnels. |
+| | `preset_system_monitoring` | `psutil`, `prometheus-client`, `rich` | Hardware telemetry, process monitoring, and Prometheus metric exporters. |
+| | `preset_devops_toolkit` | `click`, `rich`, `invoke`, `pyyaml`, `docker` | Infrastructure automation, CLI development, and Docker engine control. |
+| **Apps & Quality** | `preset_gui_development` | `PyQt6`, `PySide6`, `customtkinter` | Cross-platform desktop GUIs with responsive windows and modern widgets. |
+| | `preset_game_dev_pygame` | `pygame-ce`, `numpy` | 2D game loops, sprite management, and sound effects using Pygame Community Edition. |
+| | `preset_game_dev_arcade` | `arcade`, `pytiled-parser` | Modern hardware-accelerated 2D game framework with Tiled map integration. |
+| | `preset_desktop_automation` | `pyautogui`, `keyboard`, `mouse`, `pygetwindow` | OS-level input simulation, mouse clicks, keypress automation, and window control. |
+| | `preset_pdf_documents` | `pypdf`, `pdfplumber`, `reportlab`, `fpdf2` | PDF parsing, table extraction, document merging, and dynamic invoice generation. |
+| | `preset_modern_dev_ruff` | `ruff`, `pre-commit` | Blazing-fast Rust-based linting and code formatting pipeline. |
+| | `preset_testing_suite` | `pytest`, `pytest-cov`, `pytest-mock` | Standard unit testing, fixture management, and test coverage calculation. |
+| | `preset_testing_full` | `pytest`, `pytest-cov`, `pytest-xdist`, `hypothesis`, `tox` | Multi-process testing, property-based verification, and multi-version test orchestration. |
+| | `preset_documentation_site` | `mkdocs`, `mkdocs-material`, `mkdocstrings[python]` | Static technical documentation built directly from source code docstrings. |
+| | `preset_dev_essentials` | `requests`, `python-dotenv`, `pydantic`, `rich`, `loguru` | Standard starter kit for robust logging, configuration, and API communication. |
+
+---
+
 #### 🔗 Editable Installs (`pip -e`)
 Share your custom code and libraries across multiple projects without constantly copying them:
 * **Editable Packages Manager:** A dedicated UI for managing `pip install -e` projects, fully protected by the APT logic (preventing accidental uninstallation of shared core libraries).
