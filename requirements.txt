@@ -3,3 +3,4 @@ psutil
 pyinstaller
 uv
 requests
+reportlab
