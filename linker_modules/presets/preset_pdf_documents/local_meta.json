@@ -1,0 +1,14 @@
+{
+    "name": "📄 PDF & Documents",
+    "version": "1.0.0",
+    "short_description": "Generate and parse documents.",
+    "requires_local": [],
+    "requires_pip": [
+        "pypdf",
+        "pdfplumber",
+        "python-docx",
+        "openpyxl",
+        "reportlab",
+        "weasyprint"
+    ]
+}

@@ -1,0 +1,11 @@
+{
+    "name": "🔌 Messaging (Kafka)",
+    "version": "1.0.0",
+    "short_description": "Event streaming with Apache Kafka.",
+    "requires_local": [],
+    "requires_pip": [
+        "kafka-python",
+        "pydantic",
+        "python-dotenv"
+    ]
+}

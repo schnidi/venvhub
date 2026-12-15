@@ -1,0 +1,20 @@
+{
+    "name": "🌐 VS Code: Web, REST API & Frontend",
+    "version": "1.0.0",
+    "short_description": "REST Client, Thunder Client, Prettier, ESLint a Tailwind CSS.",
+    "requires_local": [],
+    "requires_pip": [],
+    "vscode_integration": {
+        "extensions": [
+            "humao.rest-client",
+            "rangav.vscode-thunder-client",
+            "esbenp.prettier-vscode",
+            "dbaeumer.vscode-eslint",
+            "formulahendry.auto-rename-tag",
+            "bradlc.vscode-tailwindcss"
+        ],
+        "settings": {
+            "prettier.singleQuote": false
+        }
+    }
+}

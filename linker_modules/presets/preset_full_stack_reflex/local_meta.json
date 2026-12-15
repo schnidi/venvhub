@@ -1,0 +1,12 @@
+{
+    "name": "🌐 Full-Stack (Reflex)",
+    "version": "1.0.0",
+    "short_description": "Build full web apps in pure Python with Reflex — no JavaScript required — plus SQLModel for the database.",
+    "requires_local": [],
+    "requires_pip": [
+        "reflex",
+        "sqlmodel",
+        "httpx",
+        "python-dotenv"
+    ]
+}

@@ -1,0 +1,13 @@
+{
+    "name": "🧠 Deep Learning (JAX)",
+    "version": "1.0.0",
+    "short_description": "High-performance deep learning with JAX.",
+    "requires_local": [],
+    "requires_pip": [
+        "jax",
+        "flax",
+        "optax",
+        "numpy",
+        "matplotlib"
+    ]
+}

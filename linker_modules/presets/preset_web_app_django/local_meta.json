@@ -1,0 +1,12 @@
+{
+    "name": "🌐 Web App (Django)",
+    "version": "1.0.0",
+    "short_description": "Full-featured web application framework with batteries included.",
+    "requires_local": [],
+    "requires_pip": [
+        "django",
+        "psycopg2-binary",
+        "djangorestframework",
+        "celery"
+    ]
+}

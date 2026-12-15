@@ -1,0 +1,14 @@
+{
+    "name": "🤖 ML Starter",
+    "version": "1.0.0",
+    "short_description": "Machine learning essentials for building and evaluating models.",
+    "requires_local": [],
+    "requires_pip": [
+        "numpy",
+        "pandas",
+        "scikit-learn",
+        "matplotlib",
+        "jupyter",
+        "xgboost"
+    ]
+}

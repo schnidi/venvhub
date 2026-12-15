@@ -1,0 +1,16 @@
+{
+    "name": "🧪 Testing Full",
+    "version": "1.0.0",
+    "short_description": "Comprehensive testing stack.",
+    "requires_local": [],
+    "requires_pip": [
+        "pytest",
+        "pytest-cov",
+        "pytest-mock",
+        "pytest-xdist",
+        "pytest-asyncio",
+        "hypothesis",
+        "factory-boy",
+        "faker"
+    ]
+}

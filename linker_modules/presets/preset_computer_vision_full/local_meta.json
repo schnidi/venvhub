@@ -1,0 +1,15 @@
+{
+    "name": "🤖 Computer Vision (Full)",
+    "version": "1.0.0",
+    "short_description": "Complete computer vision stack.",
+    "requires_local": [],
+    "requires_pip": [
+        "opencv-python",
+        "pillow",
+        "scikit-image",
+        "albumentations",
+        "torch",
+        "torchvision",
+        "ultralytics"
+    ]
+}

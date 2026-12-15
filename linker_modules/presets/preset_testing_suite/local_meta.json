@@ -1,0 +1,13 @@
+{
+    "name": "🧪 Testing Suite",
+    "version": "1.0.0",
+    "short_description": "Professional testing tools for Python projects.",
+    "requires_local": [],
+    "requires_pip": [
+        "pytest",
+        "pytest-cov",
+        "pytest-asyncio",
+        "factory-boy",
+        "faker"
+    ]
+}

@@ -1,0 +1,12 @@
+{
+    "name": "💬 Bot Development",
+    "version": "1.0.0",
+    "short_description": "Build chat bots.",
+    "requires_local": [],
+    "requires_pip": [
+        "python-telegram-bot",
+        "discord.py",
+        "aiohttp",
+        "python-dotenv"
+    ]
+}

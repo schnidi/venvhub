@@ -1,0 +1,14 @@
+{
+    "name": "🔬 Scientific Computing (SciPy Stack)",
+    "version": "1.0.0",
+    "short_description": "The full scientific Python stack.",
+    "requires_local": [],
+    "requires_pip": [
+        "numpy",
+        "scipy",
+        "sympy",
+        "matplotlib",
+        "pandas",
+        "numba"
+    ]
+}

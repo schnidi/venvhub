@@ -1,0 +1,12 @@
+{
+    "name": "📚 Documentation Site",
+    "version": "1.0.0",
+    "short_description": "Build project documentation.",
+    "requires_local": [],
+    "requires_pip": [
+        "mkdocs",
+        "mkdocs-material",
+        "sphinx",
+        "jinja2"
+    ]
+}

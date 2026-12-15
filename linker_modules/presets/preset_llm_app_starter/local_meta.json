@@ -1,0 +1,14 @@
+{
+    "name": "🗣️ LLM App Starter",
+    "version": "1.0.0",
+    "short_description": "Build applications on top of large language models.",
+    "requires_local": [],
+    "requires_pip": [
+        "openai",
+        "anthropic",
+        "langchain",
+        "tiktoken",
+        "chromadb",
+        "python-dotenv"
+    ]
+}

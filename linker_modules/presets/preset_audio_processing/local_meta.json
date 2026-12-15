@@ -1,0 +1,14 @@
+{
+    "name": "🎨 Audio Processing",
+    "version": "1.0.0",
+    "short_description": "Analyze and manipulate audio.",
+    "requires_local": [],
+    "requires_pip": [
+        "librosa",
+        "soundfile",
+        "pydub",
+        "numpy",
+        "scipy",
+        "matplotlib"
+    ]
+}

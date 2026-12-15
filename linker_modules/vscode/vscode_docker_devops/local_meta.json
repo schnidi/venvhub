@@ -1,0 +1,26 @@
+{
+    "name": "🐳 VS Code: Docker, YAML & .env",
+    "version": "1.0.0",
+    "short_description": "Správa Docker kontajnerov, YAML validácia, .env a EditorConfig.",
+    "requires_local": [],
+    "requires_pip": [],
+    "vscode_integration": {
+        "extensions": [
+            "ms-azuretools.vscode-docker",
+            "redhat.vscode-yaml",
+            "mikestead.dotenv",
+            "editorconfig.editorconfig"
+        ],
+        "settings": {
+            "yaml.format.enable": true
+        },
+        "tasks": [
+            {
+                "label": "Docker: Compose Up",
+                "type": "shell",
+                "command": "docker compose up -d",
+                "problemMatcher": []
+            }
+        ]
+    }
+}

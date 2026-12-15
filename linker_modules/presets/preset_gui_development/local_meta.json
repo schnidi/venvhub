@@ -1,0 +1,10 @@
+{
+    "name": "🖥️ GUI Development",
+    "version": "1.0.0",
+    "short_description": "Build desktop applications with Python.",
+    "requires_local": [],
+    "requires_pip": [
+        "PySide6",
+        "pyinstaller"
+    ]
+}

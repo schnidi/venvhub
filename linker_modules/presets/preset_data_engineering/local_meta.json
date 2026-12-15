@@ -1,0 +1,14 @@
+{
+    "name": "📊 Data Engineering",
+    "version": "1.0.0",
+    "short_description": "Build data pipelines.",
+    "requires_local": [],
+    "requires_pip": [
+        "pyarrow",
+        "duckdb",
+        "polars",
+        "sqlalchemy",
+        "prefect",
+        "pandas"
+    ]
+}

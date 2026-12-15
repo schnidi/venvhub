@@ -1,0 +1,15 @@
+{
+    "name": "📝 NLP (Transformers)",
+    "version": "1.0.0",
+    "short_description": "Modern NLP with Hugging Face Transformers, Datasets, and Tokenizers, plus spaCy and NLTK.",
+    "requires_local": [],
+    "requires_pip": [
+        "transformers",
+        "datasets",
+        "tokenizers",
+        "sentencepiece",
+        "torch",
+        "spacy",
+        "nltk"
+    ]
+}

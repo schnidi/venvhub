@@ -1,0 +1,13 @@
+{
+    "name": "📈 Interactive Dashboard",
+    "version": "1.0.0",
+    "short_description": "Create data dashboards fast.",
+    "requires_local": [],
+    "requires_pip": [
+        "streamlit",
+        "plotly",
+        "pandas",
+        "numpy",
+        "altair"
+    ]
+}

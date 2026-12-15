@@ -1,0 +1,31 @@
+{
+    "name": "⚡ VS Code: Ruff & Mypy (Modern)",
+    "version": "1.0.0",
+    "short_description": "Rýchle formátovanie a lintovanie cez Ruff + typová kontrola Mypy.",
+    "requires_local": [],
+    "requires_pip": [],
+    "vscode_integration": {
+        "extensions": [
+            "charliermarsh.ruff",
+            "ms-python.mypy-type-checker"
+        ],
+        "settings": {
+            "[python]": {
+                "editor.defaultFormatter": "charliermarsh.ruff",
+                "editor.formatOnSave": true,
+                "editor.codeActionsOnSave": {
+                    "source.fixAll.ruff": "explicit",
+                    "source.organizeImports.ruff": "explicit"
+                }
+            }
+        },
+        "tasks": [
+            {
+                "label": "Ruff: Check & Format",
+                "type": "shell",
+                "command": "ruff check .",
+                "problemMatcher": []
+            }
+        ]
+    }
+}

@@ -1,0 +1,13 @@
+{
+    "name": "🐳 DevOps Toolkit",
+    "version": "1.0.0",
+    "short_description": "Automate infrastructure.",
+    "requires_local": [],
+    "requires_pip": [
+        "docker",
+        "fabric",
+        "paramiko",
+        "pyyaml",
+        "rich"
+    ]
+}

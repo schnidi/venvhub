@@ -1,0 +1,13 @@
+{
+    "name": "📊 Data Science Starter",
+    "version": "1.0.0",
+    "short_description": "Essential tools for data analysis and visualization.",
+    "requires_local": [],
+    "requires_pip": [
+        "numpy",
+        "pandas",
+        "matplotlib",
+        "scikit-learn",
+        "jupyter"
+    ]
+}

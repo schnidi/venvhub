@@ -1,0 +1,14 @@
+{
+    "name": "🧬 Bioinformatics",
+    "version": "1.0.0",
+    "short_description": "Analyze biological data.",
+    "requires_local": [],
+    "requires_pip": [
+        "biopython",
+        "scanpy",
+        "anndata",
+        "numpy",
+        "pandas",
+        "matplotlib"
+    ]
+}

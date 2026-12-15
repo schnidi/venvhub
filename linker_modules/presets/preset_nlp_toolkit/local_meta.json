@@ -1,0 +1,13 @@
+{
+    "name": "🔬 NLP Toolkit",
+    "version": "1.0.0",
+    "short_description": "Natural Language Processing tools for text analysis.",
+    "requires_local": [],
+    "requires_pip": [
+        "transformers",
+        "nltk",
+        "spacy",
+        "pandas",
+        "numpy"
+    ]
+}

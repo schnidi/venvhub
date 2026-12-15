@@ -1,0 +1,20 @@
+{
+    "name": "📊 VS Code: Jupyter & Data CSV",
+    "version": "1.0.0",
+    "short_description": "Podpora pre Jupyter Notebooky a prehľadné CSV tabuľky.",
+    "requires_local": [],
+    "requires_pip": [],
+    "vscode_integration": {
+        "extensions": [
+            "ms-toolsai.jupyter",
+            "ms-toolsai.jupyter-keymap",
+            "ms-toolsai.jupyter-renderers",
+            "mechatroner.rainbow-csv",
+            "janisdd.vscode-edit-csv"
+        ],
+        "settings": {
+            "jupyter.askForKernelRestart": false,
+            "jupyter.interactiveWindow.textEditor.executeSelection": true
+        }
+    }
+}

@@ -1,0 +1,17 @@
+{
+    "name": "🎨 VS Code: One Dark Pro & Material Icons",
+    "version": "1.0.0",
+    "short_description": "Obľúbená farebná téma One Dark Pro a ikony súborov Material Icon Theme.",
+    "requires_local": [],
+    "requires_pip": [],
+    "vscode_integration": {
+        "extensions": [
+            "zhuangtongfa.material-theme",
+            "PKief.material-icon-theme"
+        ],
+        "settings": {
+            "workbench.colorTheme": "One Dark Pro",
+            "workbench.iconTheme": "material-icon-theme"
+        }
+    }
+}

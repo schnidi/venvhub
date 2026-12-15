@@ -1,0 +1,17 @@
+{
+    "name": "🔀 VS Code: GitLens & Git Graph",
+    "version": "1.0.0",
+    "short_description": "Pokročilá vizualizácia Git histórie, blame a .gitignore podpora.",
+    "requires_local": [],
+    "requires_pip": [],
+    "vscode_integration": {
+        "extensions": [
+            "eamodio.gitlens",
+            "mhutchie.git-graph",
+            "codezombiech.gitignore"
+        ],
+        "settings": {
+            "git.autofetch": true
+        }
+    }
+}

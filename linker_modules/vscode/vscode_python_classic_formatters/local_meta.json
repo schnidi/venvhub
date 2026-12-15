@@ -1,0 +1,23 @@
+{
+    "name": "🛠️ VS Code: Black + Flake8 + isort",
+    "version": "1.0.0",
+    "short_description": "Klasická sada formátovania a lintingu (alternatíva k Ruff).",
+    "requires_local": [],
+    "requires_pip": [],
+    "vscode_integration": {
+        "extensions": [
+            "ms-python.black-formatter",
+            "ms-python.isort",
+            "ms-python.flake8"
+        ],
+        "settings": {
+            "[python]": {
+                "editor.defaultFormatter": "ms-python.black-formatter",
+                "editor.formatOnSave": true,
+                "editor.codeActionsOnSave": {
+                    "source.organizeImports": "explicit"
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,17 @@
+{
+    "name": "🔬 Data Science Full",
+    "version": "1.0.0",
+    "short_description": "A complete data science toolkit — NumPy, Pandas, SciPy, visualization, Scikit-learn, JupyterLab, and Polars.",
+    "requires_local": [],
+    "requires_pip": [
+        "numpy",
+        "pandas",
+        "scipy",
+        "matplotlib",
+        "seaborn",
+        "scikit-learn",
+        "jupyterlab",
+        "polars",
+        "plotly"
+    ]
+}

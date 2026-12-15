@@ -1,0 +1,15 @@
+{
+    "name": "🌍 Climate & Earth Science",
+    "version": "1.0.0",
+    "short_description": "Analyze climate and Earth science data.",
+    "requires_local": [],
+    "requires_pip": [
+        "xarray",
+        "cartopy",
+        "cfgrib",
+        "metpy",
+        "pandas",
+        "numpy",
+        "netcdf4"
+    ]
+}

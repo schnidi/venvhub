@@ -1,0 +1,15 @@
+{
+    "name": "🧠 Deep Learning (PyTorch)",
+    "version": "1.0.0",
+    "short_description": "Train neural networks with PyTorch.",
+    "requires_local": [],
+    "requires_pip": [
+        "torch",
+        "torchvision",
+        "lightning",
+        "timm",
+        "numpy",
+        "matplotlib",
+        "torchaudio"
+    ]
+}

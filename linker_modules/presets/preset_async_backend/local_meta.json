@@ -1,0 +1,15 @@
+{
+    "name": "⚡ Async Backend",
+    "version": "1.0.0",
+    "short_description": "High-throughput async API stack.",
+    "requires_local": [],
+    "requires_pip": [
+        "fastapi",
+        "uvicorn",
+        "asyncpg",
+        "sqlalchemy",
+        "pydantic",
+        "httpx",
+        "python-dotenv"
+    ]
+}

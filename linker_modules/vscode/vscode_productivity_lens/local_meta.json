@@ -1,0 +1,22 @@
+{
+    "name": "✨ VS Code: Error Lens & Code Clarity",
+    "version": "1.0.0",
+    "short_description": "Inline chyby (Error Lens), farebné komentáre, TODO Tree a Spell Checker.",
+    "requires_local": [],
+    "requires_pip": [],
+    "vscode_integration": {
+        "extensions": [
+            "usernamehw.errorlens",
+            "aaron-bond.better-comments",
+            "gruntfuggly.todo-tree",
+            "oderwat.indent-rainbow",
+            "streetsidesoftware.code-spell-checker"
+        ],
+        "settings": {
+            "errorLens.enabledDiagnosticLevels": [
+                "error",
+                "warning"
+            ]
+        }
+    }
+}

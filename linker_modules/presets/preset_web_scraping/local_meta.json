@@ -1,0 +1,14 @@
+{
+    "name": "🕸️ Web Scraping",
+    "version": "1.0.0",
+    "short_description": "Crawl and extract data from websites.",
+    "requires_local": [],
+    "requires_pip": [
+        "scrapy",
+        "playwright",
+        "beautifulsoup4",
+        "lxml",
+        "requests",
+        "pandas"
+    ]
+}

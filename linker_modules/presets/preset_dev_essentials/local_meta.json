@@ -1,0 +1,14 @@
+{
+    "name": "🛠️ Dev Essentials",
+    "version": "1.0.0",
+    "short_description": "Code quality tools every Python developer should use.",
+    "requires_local": [],
+    "requires_pip": [
+        "black",
+        "flake8",
+        "mypy",
+        "isort",
+        "pre-commit",
+        "pytest"
+    ]
+}

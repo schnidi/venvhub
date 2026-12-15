@@ -1,0 +1,14 @@
+{
+    "name": "🧪 Computational Chemistry",
+    "version": "1.0.0",
+    "short_description": "Molecular modeling and computational chemistry.",
+    "requires_local": [],
+    "requires_pip": [
+        "rdkit",
+        "mdanalysis",
+        "mendeleev",
+        "ase",
+        "numpy",
+        "matplotlib"
+    ]
+}

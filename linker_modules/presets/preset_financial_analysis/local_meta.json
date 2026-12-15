@@ -1,0 +1,15 @@
+{
+    "name": "💰 Financial Analysis",
+    "version": "1.0.0",
+    "short_description": "Quantitative finance and algorithmic trading tools.",
+    "requires_local": [],
+    "requires_pip": [
+        "yfinance",
+        "quantlib",
+        "zipline-reloaded",
+        "pyfolio",
+        "ta-lib",
+        "pandas",
+        "numpy"
+    ]
+}
