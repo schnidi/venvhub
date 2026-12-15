@@ -21,12 +21,14 @@ from PyQt6.QtCore import QObject, pyqtSignal, QThread
 
 from core.core_bridge import CoreBridge
 from core._path import Paths
-from core.logic.vs_code_json import VSCodeIntegration
+from core.logic.vscode_user.sluzby.vs_code_json import VSCodeIntegration
 from core.logic.birth_certificate import BirthCertificateGenerator
 from core.logic.sluzby.sanitize_venv_name import sanitize_venv_name
 from core.logic.sluzby.log_print_desktop import DesktopLogger
 from core.logic.sluzby.embed_python_created import EmbedPythonCreated
 from core.logic.sluzby.apt_logic import AptLogic
+from core.logic.sluzby.system.os_detector import OSDetector
+from core.logic.sluzby.system.os_detector_states import OSType, OSKey
 
 # --- ČISTÉ MOSTY (0 VÄZIEB NA WINDOWS PRIAMO V LOGIKE) ---
 from core.logic.sluzby.language_bridge import LanguageBridge
@@ -65,17 +67,38 @@ class VenvCreatorWorker(QObject):
 
     def run(self):
         """Vykoná proces tvorby virtuálneho prostredia krok za krokom."""
-        CREATE_NO_WINDOW = 0x08000000 if os.name == 'nt' else 0
+        is_windows = (OSDetector.get(OSKey.OS_TYPE) == OSType.WINDOWS.value)
+        CREATE_NO_WINDOW = 0x08000000 if is_windows else 0
         create_logger.write(f"\nŠTART PROCESU: {self.python_exe} -> {self.venv_path}")
+
+        # =====================================================================
+        # POISTKA PRE LINUX: ODOMKNUTIE PRÁV NA PYTHON BINÁRKE (0o755)
+        # =====================================================================
+        if not is_windows:
+            try:
+                # Odomkneme samotný súbor aj reálny cieľ symlinku
+                real_exe = os.path.realpath(self.python_exe)
+                for target_file in {self.python_exe, real_exe}:
+                    if os.path.exists(target_file):
+                        st = os.stat(target_file)
+                        os.chmod(target_file, st.st_mode | 0o755)
+            except Exception as perm_err:
+                create_logger.write(f"Varovanie pri odomykaní práv Pythonu: {perm_err}")
 
         clean_env = os.environ.copy()
         clean_env.pop("PYTHONPATH", None)
         clean_env.pop("PYTHONHOME", None)
-        clean_env["PATH"] = ";".join([
-            os.path.join(os.environ.get("SystemRoot", "C:\\Windows"), "System32"),
-            os.path.dirname(self.python_exe),
-            clean_env.get("PATH", ""),
-        ])
+        if is_windows:
+            clean_env["PATH"] = ";".join([
+                os.path.join(os.environ.get("SystemRoot", "C:\\Windows"), "System32"),
+                os.path.dirname(self.python_exe),
+                clean_env.get("PATH", ""),
+            ])
+        else:
+            clean_env["PATH"] = os.pathsep.join([
+                os.path.dirname(self.python_exe),
+                clean_env.get("PATH", ""),
+            ])
 
         try:
             # --- 1. VYTVORENIE VENVU PODĽA TYPU PYTHONU ---
@@ -138,8 +161,19 @@ class VenvCreatorWorker(QObject):
                     raise RuntimeError(f"venv zlyhal s kódom {res.returncode}:\n{res.stderr}")
 
             # --- 2. DOINŠTALOVANIE NÁSTROJOV (SETUPTOOLS, WHEEL) ---
-            pip_exe = os.path.join(self.venv_path, "Scripts", "pip.exe") if os.name == 'nt' else os.path.join(self.venv_path, "bin", "pip")
+            pip_exe = os.path.join(
+                self.venv_path,
+                OSDetector.get(OSKey.SCRIPTS_DIR),
+                f"pip{OSDetector.get(OSKey.EXE_SUFFIX)}"
+            )
             if os.path.exists(pip_exe):
+                # Na Linuxe pre istotu odomkneme aj pip
+                if not is_windows:
+                    try:
+                        os.chmod(pip_exe, 0o755)
+                    except Exception:
+                        pass
+
                 msg_tools = LanguageBridge.translate(
                     "msg_create_install_tools", "4. Inštalujem základné nástroje (setuptools, wheel)..."
                 )

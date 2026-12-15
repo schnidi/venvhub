@@ -16,6 +16,7 @@ from PyQt6.QtCore import Qt, QThread, pyqtSignal, pyqtSlot, QTimer
 from core._path import Paths
 from core.logic.sluzby.language_bridge import LanguageBridge
 from core.logic.sluzby.windows_location import WindowLocation
+from core.logic.sluzby.system.os_detector import OSDetector, OSType
 from windows.custom_title_bar import CustomTitleBar
 from windows.custom_message_box import CustomMessageBox
 
@@ -247,10 +248,22 @@ class LocalPackagesWindow(QDialog):
         self.table_packages.setEnabled(not locked)
 
     def _get_state_file_path(self):
-        site_folder = "Lib" if os.name == 'nt' else "lib"
-        site_packages_dir = os.path.join(self.venv_path, site_folder, "site-packages")
-        os.makedirs(site_packages_dir, exist_ok=True)
-        return os.path.join(site_packages_dir, "venvhub.json")
+        if OSDetector.get_type() == OSType.WINDOWS:
+            site_packages_dir = os.path.join(self.venv_path, "Lib", "site-packages")
+            return os.path.join(site_packages_dir, "venvhub.json")
+
+        lib_dir = os.path.join(self.venv_path, "lib")
+        if os.path.isdir(lib_dir):
+            try:
+                for entry in sorted(os.listdir(lib_dir)):
+                    if entry.startswith("python"):
+                        candidate = os.path.join(lib_dir, entry, "site-packages")
+                        if os.path.isdir(candidate):
+                            return os.path.join(candidate, "venvhub.json")
+            except OSError:
+                pass
+
+        return os.path.join(self.venv_path, "lib", "site-packages", "venvhub.json")
 
     def _adjust_row_heights(self):
         self.table_packages.resizeRowsToContents()

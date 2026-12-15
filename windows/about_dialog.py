@@ -1,5 +1,6 @@
 #----------------------------------------
 # Súbor: windows/about_dialog.py
+# 100 % riadené externým QSS (0 inline štýlov).
 #----------------------------------------
 
 import os
@@ -32,6 +33,7 @@ class AboutDialog(QDialog):
 
         # 3. Vložíme našu Custom Title Bar a skryjeme zbytočné tlačidlá
         self.title_bar = CustomTitleBar(self)
+        self.title_bar.setObjectName("about_title_bar")
         self.title_bar.btn_minimize.hide()
         self.title_bar.btn_maximize.hide()
         self.title_bar.btn_about.hide()
@@ -39,51 +41,43 @@ class AboutDialog(QDialog):
 
         # 4. Vnútorný kontajner (s okrajmi pre texty)
         self.content_widget = QWidget()
+        self.content_widget.setObjectName("about_content_widget")
         content_layout = QVBoxLayout(self.content_widget)
         content_layout.setContentsMargins(20, 20, 20, 20)
 
         # -- HTML Obsah (Hlavička, Info) --
         self.lbl_info = QLabel(html_content)
+        self.lbl_info.setObjectName("lbl_about_info")
         self.lbl_info.setOpenExternalLinks(True)
         self.lbl_info.setWordWrap(True)
         content_layout.addWidget(self.lbl_info)
 
         # -- Vodorovná oddeľovacia čiara --
         line = QFrame()
+        line.setObjectName("line_about_separator")
         line.setFrameShape(QFrame.Shape.HLine)
         line.setFrameShadow(QFrame.Shadow.Sunken)
         content_layout.addWidget(line)
 
         # -- Tlačidlo na zobrazenie rodného listu --
         self.btn_toggle_cert = QPushButton("")
+        self.btn_toggle_cert.setObjectName("btn_about_toggle_cert")
         self.btn_toggle_cert.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_toggle_cert.setCheckable(True)
-        self.btn_toggle_cert.setStyleSheet("""
-            QPushButton {
-                background-color: transparent;
-                color: #007acc;
-                border: none;
-                text-align: left;
-                font-weight: bold;
-                padding: 5px;
-            }
-            QPushButton:hover {
-                text-decoration: underline;
-            }
-        """)
         self.btn_toggle_cert.clicked.connect(self.toggle_certificate)
         content_layout.addWidget(self.btn_toggle_cert)
 
         # -- Textové pole pre výpis certifikátu (predvolene skryté) --
         self.txt_cert = QTextEdit()
+        self.txt_cert.setObjectName("txt_about_cert")
         self.txt_cert.setReadOnly(True)
         self.txt_cert.setMinimumHeight(200)
-        self.txt_cert.setStyleSheet("background-color: #1e1e1e; color: #d4d4d4; font-family: Consolas; font-size: 12px; padding: 5px;")
         self.txt_cert.hide()
         content_layout.addWidget(self.txt_cert)
 
-        # -- Spodné tlačidlo OK --
+        # -- Spodné tlačidlo OK / Zavrieť --
         self.btn_ok = QPushButton("")
+        self.btn_ok.setObjectName("btn_about_ok")
         self.btn_ok.setFixedWidth(100)
         self.btn_ok.clicked.connect(self.accept)
         

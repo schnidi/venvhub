@@ -16,12 +16,18 @@ from core._path import Paths
 from core.logic.button.widget.widget_dispatcher import WidgetDispatcher
 from core.logic.sluzby.windows_location import WindowLocation
 from core.logic.box.ide_settings import IDESettingsHandler
+from core.logic.sluzby.system.os_detector import OSDetector, OSType
 
 
 class ProjectMiniBar(QWidget):
     def __init__(self, core):
         super().__init__()
         self.core = core
+        self._in_move_sync = False
+
+        if OSDetector.get_type() != OSType.WINDOWS and self.core.app_mode == 'multi':
+            self.core.app_mode = 'single'
+            self.core.save_config()
         
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint)
         self.setObjectName("ProjectMiniBar")
@@ -32,7 +38,6 @@ class ProjectMiniBar(QWidget):
 
         LanguageManager.load_language(self.core.language)
 
-        self.old_pos = None
         self.manager_window = None
         self.settings_window = QuickSettingsWindow(self.core, parent=self)
         self.settings_offset = None
@@ -41,7 +46,7 @@ class ProjectMiniBar(QWidget):
         self.settings_window.language_changed.connect(self.on_language_changed)
         self.settings_window.vscode_user_changed.connect(self.on_qs_vscode_user_changed)
         
-        # --- NOVÉ PREPOJENIE PRE VENV ---
+        # --- PREPOJENIE PRE VENV ---
         self.settings_window.venv_changed.connect(self.on_qs_venv_changed)
 
         # --- PASÍVNY LISTENER PRE IDE (VS Code / Cursor) ---
@@ -70,15 +75,14 @@ class ProjectMiniBar(QWidget):
         old_widget = getattr(self, 'bar_widget', None)
         was_pin_checked = old_widget.btn_pin.isChecked() if old_widget is not None else True
 
-        # 1. Postavíme úplne nový bar_widget - QSS je už v pamäti aplikované,
-        #    takže sa rovno načíta so správnymi rozmermi tlačidiel/paddingu.
+        # 1. Postavíme úplne nový bar_widget
         new_widget = QWidget()
         uic.loadUi(Paths.get_ui_file_path("widget.ui"), new_widget)
 
         new_widget.lbl_info.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         new_widget.combo_multi_group.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
 
-        # 2. Vymeníme starý widget za nový priamo v layout-e MiniBaru, alebo ho len pridáme
+        # 2. Vymeníme starý widget za nový priamo v layout-e MiniBaru
         if old_widget is not None:
             self.layout().replaceWidget(old_widget, new_widget)
             old_widget.hide()
@@ -89,7 +93,7 @@ class ProjectMiniBar(QWidget):
         self.bar_widget = new_widget
         self.bar_widget.show()
 
-        # 2b. KĽÚČOVÉ: nový widget potrebuje dostať svoj Polish/Show event
+        # 2b. Polish/Show event
         self.bar_widget.ensurePolished()
         for child in self.bar_widget.findChildren(QWidget):
             child.ensurePolished()
@@ -101,31 +105,25 @@ class ProjectMiniBar(QWidget):
         self.bar_widget.btn_pin.setChecked(was_pin_checked)
         self.update_ui_for_mode()
 
-        # 3b. Aplikujeme stav IDE tlačidla (ikona podľa QSS, tooltip, stav)
+        # 3b. Aplikujeme stav IDE tlačidla
         IDESettingsHandler.apply_ide_button_state(self.bar_widget.btn_vscode, self.core)
 
-        # 3c. Nastavíme PLNÝ (neorezaný) status text ešte PRED meraním šírky,
-        #    aby sizeHint labelu vychádzal z reálneho obsahu (projekt/venv),
-        #    nie z krátkeho placeholdera z apply_language().
+        # 3c. Nastavíme plný status text pred meraním šírky
         if self.core.app_mode != 'multi':
             self.bar_widget.lbl_info.setText(self.get_full_status_text())
 
-        # 4. Necháme layout MiniBaru prepočítať novú (reálnu) šírku
+        # 4. Prepočet šírky layoutu
         self.layout().activate()
         QApplication.processEvents()
         self.adjustSize()
         self.layout().activate()
         self.adjustSize()
 
-        # 4b. Až TERAZ, keď má okno finálnu správnu šírku, necháme
-        #    update_status() orezať text lbl_info podľa TEJTO (správnej) šírky.
+        # 4b. Orezanie textu podľa výslednej šírky
         self.update_status()
 
-        # 5. Ak je panel rýchlych nastavení otvorený, zosúladíme jeho šírku s novým barom
+        # 5. Zosúladenie šírky panelu nastavení, ak je otvorený
         if hasattr(self, 'settings_window') and self.settings_window and self.settings_window.isVisible():
-            self.settings_window.setMinimumWidth(0)
-            self.settings_window.setMaximumWidth(16777215)
-            self.settings_window.adjustSize()
             self.settings_window.setFixedWidth(self.geometry().width())
 
     def on_skin_changed(self):
@@ -151,7 +149,7 @@ class ProjectMiniBar(QWidget):
             self.settings_window.show()
 
     def on_qs_vscode_user_changed(self):
-        """Vyvolá sa, keď sa zmení profil v Rýchlych nastaveniach. Zabezpečí prenos do ďalších 2 okien."""
+        """Vyvolá sa, keď sa zmení profil v Rýchlych nastaveniach."""
         if hasattr(self, 'manager_window') and self.manager_window:
             self.manager_window.populate_vscode_users_combo()
             
@@ -190,6 +188,11 @@ class ProjectMiniBar(QWidget):
         event.accept()
 
     def toggle_app_mode(self):
+        if OSDetector.get_type() != OSType.WINDOWS:
+            self.core.app_mode = "single"
+            self.core.save_config()
+            return
+
         if self.core.app_mode == "single":
             self.core.app_mode = "multi"
         else:
@@ -203,6 +206,9 @@ class ProjectMiniBar(QWidget):
             self.manager_window.config_changed.emit()
 
     def update_ui_for_mode(self):
+        if OSDetector.get_type() != OSType.WINDOWS:
+            self.core.app_mode = 'single'
+
         if self.core.app_mode == 'multi':
             self.bar_widget.lbl_info.hide()
             self.bar_widget.combo_multi_group.show()
@@ -214,6 +220,11 @@ class ProjectMiniBar(QWidget):
             self.bar_widget.combo_multi_group.hide()
             self.bar_widget.btn_mgr.show()
             self.bar_widget.btn_vscode.show()
+
+            if OSDetector.get_type() != OSType.WINDOWS:
+                self.bar_widget.btn_toggle_mode.hide()
+            else:
+                self.bar_widget.btn_toggle_mode.show()
 
     def populate_multi_groups_combo(self):
         self.bar_widget.combo_multi_group.blockSignals(True)
@@ -240,7 +251,7 @@ class ProjectMiniBar(QWidget):
             self.update_status()
 
     def get_full_status_text(self):
-        """Vráti PLNÝ (neorezaný) text pre lbl_info."""
+        """Vráti PLNÝ text pre lbl_info."""
         proj = self.core.active_project or LanguageManager.get("msg_select_project", "Vyberte projekt")
         v_path = self.core.active_venv_path
         v_name = "---"
@@ -277,7 +288,6 @@ class ProjectMiniBar(QWidget):
         
     def on_language_changed(self, lang_code):
         LanguageManager.load_language(lang_code)
-        
         self.apply_language()
         
         if self.settings_window: 
@@ -289,24 +299,18 @@ class ProjectMiniBar(QWidget):
         self.update_status()
 
     def apply_language(self, init=False):
-        # 1. Automatický preklad všetkého z JSON
         LanguageManager.translate_ui(self.bar_widget)
-        
-        # 2. Manuálne prepísanie vecí, ktoré sa menia dynamicky
         self.bar_widget.btn_toggle_mode.setText("")
         
-        # --- Udržanie správnej ikony (šípka/koleso) po zmene jazyka ---
         if hasattr(self, 'settings_window') and self.settings_window and self.settings_window.isVisible():
             self.bar_widget.btn_mgr.setText("▼")
         else:
             self.bar_widget.btn_mgr.setText("⚙")
             
-        # 3. Tooltipy a ostatné texty
         self.bar_widget.btn_pin.setToolTip(LanguageManager.get("btn_pin_tooltip", "Stále navrchu"))
         self.bar_widget.btn_toggle_mode.setToolTip(LanguageManager.get("btn_toggle_mode_tooltip", "Prepnúť režim Single/Multi"))
         self.bar_widget.lbl_info.setText(LanguageManager.get("lbl_info", "Načítavam..."))
         
-        # 4. Aplikujeme preložený tooltip a stav pre tlačidlo IDE
         IDESettingsHandler.apply_ide_button_state(self.bar_widget.btn_vscode, self.core)
         
         if self.core.app_mode == 'multi' and self.bar_widget.combo_multi_group.count() > 0:
@@ -325,19 +329,45 @@ class ProjectMiniBar(QWidget):
             self.settings_offset = None
         else:
             self.settings_window.populate_panel()
-            self.settings_window.adjustSize() 
             
-            screen_geo = QGuiApplication.primaryScreen().availableGeometry()
+            screen = QGuiApplication.screenAt(self.geometry().center()) or self.screen() or QGuiApplication.primaryScreen()
+            screen_geo = screen.availableGeometry()
             bar_geo = self.geometry()
-            settings_h = self.settings_window.height()
             
-            space_below = screen_geo.height() - (bar_geo.y() + bar_geo.height())
+            # Skutočná plná výška obsahu
+            ideal_h = self.settings_window.sizeHint().height()
             
-            if space_below < settings_h and bar_geo.y() > settings_h:
-                pos_y = bar_geo.y() - settings_h
-            else:
+            space_below = (screen_geo.y() + screen_geo.height()) - (bar_geo.y() + bar_geo.height())
+            space_above = bar_geo.y() - screen_geo.y()
+            
+            if space_below >= ideal_h:
+                # Plné zobrazenie pod MiniBarom bez posuvníka
                 pos_y = bar_geo.y() + bar_geo.height()
-                
+                win_h = ideal_h
+                needs_scroll = False
+            elif space_above >= ideal_h:
+                # Plné zobrazenie nad MiniBarom bez posuvníka
+                pos_y = bar_geo.y() - ideal_h
+                win_h = ideal_h
+                needs_scroll = False
+            else:
+                # Malý monitor: nezmestí sa, výška sa prispôsobí a povolí sa posuvník
+                needs_scroll = True
+                if space_below >= space_above:
+                    pos_y = bar_geo.y() + bar_geo.height()
+                    win_h = max(150, space_below - 5)
+                else:
+                    win_h = max(150, space_above - 5)
+                    pos_y = bar_geo.y() - win_h
+            
+            if hasattr(self.settings_window, 'scroll_area'):
+                if needs_scroll:
+                    self.settings_window.scroll_area.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+                else:
+                    self.settings_window.scroll_area.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+            
+            self.settings_window.setFixedHeight(win_h)
+            
             settings_pos = self.pos()
             settings_pos.setY(pos_y)
             
@@ -348,21 +378,35 @@ class ProjectMiniBar(QWidget):
             
             self.settings_offset = self.settings_window.pos() - self.pos()
 
-    def mousePressEvent(self, event):
-        if event.button() == Qt.MouseButton.LeftButton: 
-            self.old_pos = event.globalPosition().toPoint()
-        
-    def mouseMoveEvent(self, event):
-        if self.old_pos:
-            delta = event.globalPosition().toPoint() - self.old_pos
-            new_main_pos = self.pos() + delta
-            self.move(new_main_pos)
-            self.old_pos = event.globalPosition().toPoint()
-            if self.settings_offset is not None and self.settings_window.isVisible():
-                self.settings_window.move(new_main_pos + self.settings_offset)
+    def moveEvent(self, event):
+        super().moveEvent(event)
+        if getattr(self, "_in_move_sync", False):
+            return
+        if getattr(self, "settings_offset", None) is not None and hasattr(self, "settings_window") and self.settings_window.isVisible():
+            target_pos = self.pos() + self.settings_offset
+            self.settings_window.move(target_pos)
             
+            # KĽÚČOVÉ PRE LINUX:
+            # Ak správca okien zastavil settings_window na doraze (actual_y != target_y),
+            # MiniBar sa okamžite zosúladí a nepodbehne za/pod Quick okno!
+            actual_y = self.settings_window.y()
+            if actual_y != target_pos.y():
+                corrected_y = actual_y - self.settings_offset.y()
+                if self.y() != corrected_y:
+                    self._in_move_sync = True
+                    try:
+                        self.move(self.x(), corrected_y)
+                    finally:
+                        self._in_move_sync = False
+
+    def mousePressEvent(self, event):
+        WindowLocation.drag_press(self, event)
+
+    def mouseMoveEvent(self, event):
+        WindowLocation.drag_move(self, event)
+
     def mouseReleaseEvent(self, event):
-        self.old_pos = None
+        WindowLocation.drag_release(self, event)
 
     def on_config_changed(self):
         """Vyvolá sa, ak sa zmení hlavná konfigurácia napr. zo Správcu."""
@@ -370,17 +414,14 @@ class ProjectMiniBar(QWidget):
             self.populate_multi_groups_combo()
         self.update_status()
         
-        # Aktualizácia stavu IDE tlačidla
         IDESettingsHandler.apply_ide_button_state(self.bar_widget.btn_vscode, self.core)
         
-        # Rýchlym nastaveniam vnútime aktualizáciu okamžite bez ohľadu na to, či ich je vidno
         if hasattr(self, 'settings_window') and self.settings_window:
             self.settings_window.populate_vscode_users_combo()
             
             if self.settings_window.isVisible():
                 self.settings_window.populate_panel()
 
-            # Vynútime si synchronizáciu s Venv-om
             if self.core.active_venv_path:
                 from core.logic.sluzby.local_packages_sync import LocalPackagesSyncService
                 LocalPackagesSyncService.sync_venv_to_vscode(self.core, self.core.active_venv_path)

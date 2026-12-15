@@ -7,7 +7,6 @@
 import os
 import json
 import subprocess
-import re
 from collections import deque
 from typing import Callable, Optional
 
@@ -18,8 +17,8 @@ from core.logic.sluzby.apt_state import AptState, AptStatusEvent
 from core.logic.commands.command_factory import PackageManagerFactory
 from core.logic.sluzby.requirements_parser import RequirementsParser
 from core.logic.sluzby.apt_logic import AptLogic
-from core.logic.sluzby.apt_ide_logic import AptIDELogic
-from core.logic.vs_code_json import VSCodeIntegration
+from core.logic.vscode_user.sluzby.apt_ide_logic import AptIDELogic
+from core.logic.vscode_user.sluzby.vs_code_json import VSCodeIntegration
 
 
 class LocalLinkerService:
@@ -45,7 +44,7 @@ class LocalLinkerService:
                         len(event.get("selected", [])), ", ".join(event.get("selected", []))
                     )
                     t_info = LanguageBridge.translate("linker_tree_ana_info", "Prehľadávam local_meta.json a zostavujem kompletný strom závislostí...")
-                    
+
                     log_callback(f"   ┌─ {t_title}")
                     log_callback(f"   ├─ {t_sel}")
                     log_callback(f"   └─ {t_info}")
@@ -137,7 +136,7 @@ class LocalLinkerService:
             try:
                 with open(meta_path, "r", encoding="utf-8") as f:
                     meta = json.load(f)
-                
+
                 req_local = [str(m).strip() for m in meta.get("requires_local", []) if str(m).strip()]
                 for child in req_local:
                     if child in modules_to_remove:
@@ -149,10 +148,10 @@ class LocalLinkerService:
 
     @classmethod
     def apply_links(
-        cls, 
-        core, 
-        venv_path: str, 
-        selected_items: list[dict], 
+        cls,
+        core,
+        venv_path: str,
+        selected_items: list[dict],
         log_callback: Callable[[str], None] = print,
         status_callback: Optional[Callable[[AptStatusEvent], None]] = None
     ) -> tuple[LinkerOperationStatus, str]:
@@ -181,9 +180,10 @@ class LocalLinkerService:
             _emit_state(AptState.FAILED, err_msg, data={"reason": "corrupt_state"})
             return LinkerOperationStatus.ERROR, err_msg
 
+        target_env = AptLogic._get_target_env(venv_path)
+
         # 0. ZISTÍME AKTUÁLNE LINKOVANÉ MODULY V SITE-PACKAGES
-        site_folder = "Lib" if os.name == 'nt' else "lib"
-        site_packages = os.path.join(venv_path, site_folder, "site-packages")
+        site_packages = AptLogic._get_site_packages_dir(venv_path)
         json_hook_file = os.path.join(site_packages, "venvhub.json")
 
         currently_linked = set()
@@ -234,7 +234,7 @@ class LocalLinkerService:
             log_callback("\n" + "=" * 70)
             log_callback(LanguageBridge.translate("linker_unlink_start", "🔌 [LINKER] ŠTART ODPOJENIA VŠETKÝCH LOKÁLNYCH BALÍČKOV (UNLINK)"))
             log_callback(LanguageBridge.translate("linker_target_venv", "📁 Cieľový Venv: {0}").format(venv_path))
-            
+
             t_un_head = LanguageBridge.translate("linker_tree_unlink_head", "🗑️ [PREHĽAD ODPOJENIA MODULOV]")
             log_callback(f"   ┌─ {t_un_head}")
             log_callback(f"   ├─ " + LanguageBridge.translate("linker_tree_currently_linked", "Aktuálne pripojené moduly: {0}").format(len(currently_linked)))
@@ -247,7 +247,9 @@ class LocalLinkerService:
                 cls._manage_hook_files(venv_path, {}, log_callback)
 
                 log_callback("\n" + LanguageBridge.translate("linker_step_unlink_apt", "[KROK 2/3] 🧠 Aktualizujem 5. stav APT a uvoľňujem závislosti..."))
-                cls._sync_apt_linker_state(core, venv_path, {}, log_callback, status_callback=status_callback)
+                cls._sync_apt_linker_state(
+                    core, venv_path, {}, log_callback, status_callback=status_callback, target_env=target_env
+                )
 
             log_callback("\n" + LanguageBridge.translate("linker_step_unlink_ide", "[KROK 3/3] 💻 Čistím konfiguráciu IDE (VS Code & Cursor AI)..."))
             project_path = Paths.get_project_path(core.projects_root, core.active_project)
@@ -259,7 +261,7 @@ class LocalLinkerService:
 
             log_callback("\n" + "=" * 70)
             msg_un_done = LanguageBridge.translate(
-                "linker_unlink_success", 
+                "linker_unlink_success",
                 "✅ [LINKER] Všetky lokálne balíčky boli úspešne odpojené! (Odpojené: {0})"
             ).format(len(modules_to_remove))
             log_callback(msg_un_done)
@@ -283,16 +285,16 @@ class LocalLinkerService:
         # ---------------------------------------------------------------------
         step1_title = LanguageBridge.translate("linker_step1_title", "\n[KROK 1/5] 🔍 Rekurzívna analýza lokálnych metadát (local_meta.json)...")
         log_callback(step1_title)
-        
+
         _emit_state(
-            AptState.ANALYZING, 
-            step1_title, 
-            progress=10, 
+            AptState.ANALYZING,
+            step1_title,
+            progress=10,
             data={"stage": "resolve_dependencies", "selected": [i['name'] for i in selected_items]}
         )
 
         all_packages_to_link, pip_dependencies, err_missing = cls._resolve_dependencies(
-            core, selected_items, log_callback
+            core, selected_items, log_callback, target_env=target_env
         )
         if err_missing:
             msg_abort = LanguageBridge.translate("linker_aborted", "\n❌ [LINKER] Prerušené: {0}").format(err_missing)
@@ -316,15 +318,16 @@ class LocalLinkerService:
             log_callback(step2_title)
 
             _emit_state(
-                AptState.DIFF_CALCULATING, 
-                step2_title, 
-                progress=30, 
+                AptState.DIFF_CALCULATING,
+                step2_title,
+                progress=30,
                 data={"total_deps": len(pip_dependencies), "pip_dependencies": pip_dependencies}
             )
 
             if pip_dependencies:
                 success_pip, err_pip = cls._install_dependencies_safely(
-                    core, venv_path, pip_dependencies, log_callback, status_callback=_emit_state
+                    core, venv_path, pip_dependencies, log_callback,
+                    status_callback=_emit_state, target_env=target_env
                 )
                 if not success_pip:
                     msg_fail = LanguageBridge.translate("linker_pip_failed", "\n❌ [LINKER] Inštalácia externých závislostí zlyhala: {0}").format(err_pip)
@@ -346,9 +349,9 @@ class LocalLinkerService:
             )
 
             _emit_state(
-                AptState.STATE_UPDATING, 
-                step3_title, 
-                progress=60, 
+                AptState.STATE_UPDATING,
+                step3_title,
+                progress=60,
                 data={"mode": "hooks", "added": added_count, "removed": removed_count}
             )
 
@@ -359,14 +362,17 @@ class LocalLinkerService:
             log_callback(step4_title)
 
             _emit_state(
-                AptState.STATE_UPDATING, 
-                step4_title, 
-                progress=75, 
+                AptState.STATE_UPDATING,
+                step4_title,
+                progress=75,
                 data={"mode": "apt_state", "modules": list(all_packages_to_link.keys())}
             )
 
             try:
-                cls._sync_apt_linker_state(core, venv_path, all_packages_to_link, log_callback, status_callback=status_callback)
+                cls._sync_apt_linker_state(
+                    core, venv_path, all_packages_to_link, log_callback,
+                    status_callback=status_callback, target_env=target_env
+                )
             except Exception as e:
                 err_msg = LanguageBridge.translate("linker_err_apt_sync", "Chyba pri synchronizácii stavu APT: {0}").format(str(e))
                 log_callback(f"  ❌ {err_msg}")
@@ -378,7 +384,7 @@ class LocalLinkerService:
         # ---------------------------------------------------------------------
         step5_title = LanguageBridge.translate("linker_step5_title", "\n[KROK 5/5] 💻 Konfigurácia vývojového prostredia (VS Code / Cursor)...")
         log_callback(step5_title)
-        
+
         _emit_state(AptState.CHECKING_INTEGRITY, step5_title, progress=90)
 
         try:
@@ -404,7 +410,7 @@ class LocalLinkerService:
         log_callback("\n" + "=" * 70)
         if added_count == 0 and removed_count == 0:
             msg_no_change = LanguageBridge.translate(
-                "linker_no_changes", 
+                "linker_no_changes",
                 "ℹ️ [LINKER] Všetky moduly, cesty aj nastavenia boli už aktuálne. Nebolo potrebné nič meniť."
             )
             log_callback(msg_no_change)
@@ -426,7 +432,9 @@ class LocalLinkerService:
     # =========================================================================
 
     @classmethod
-    def _resolve_dependencies(cls, core, selected_items: list[dict], log) -> tuple[dict, list, str]:
+    def _resolve_dependencies(
+        cls, core, selected_items: list[dict], log, target_env: dict = None
+    ) -> tuple[dict, list, str]:
         all_to_link = {item['name']: item for item in selected_items}
         pip_deps = []
         queue = deque([item['name'] for item in selected_items])
@@ -454,16 +462,32 @@ class LocalLinkerService:
                 with open(meta_path, 'r', encoding='utf-8') as f:
                     meta = json.load(f)
 
-                req_pip = meta.get("requires_pip", [])
                 req_local = meta.get("requires_local", [])
+                raw_pip_list = meta.get("requires_pip", [])
+
+                parsed_pip_map = RequirementsParser.parse_spec_list(
+                    raw_pip_list if isinstance(raw_pip_list, list) else [],
+                    keep_markers=True,
+                    source_hint=meta_path
+                )
+
+                valid_pip_specs = []
+                for specs in parsed_pip_map.values():
+                    for spec in specs:
+                        if RequirementsParser.is_marker_valid(spec, target_env=target_env):
+                            valid_pip_specs.append(spec)
+                        else:
+                            log(f"   │  ℹ️ " + LanguageBridge.translate(
+                                "linker_pip_marker_skipped",
+                                "PIP: preskakujem '{0}' (podmienka markeru neplatí pre cieľové prostredie)"
+                            ).format(spec))
 
                 log(f"   ├─ " + LanguageBridge.translate("linker_tree_meta_read", "Modul '{0}': {1} externých PIP, {2} lokálnych").format(
-                    pkg_name, len(req_pip), len(req_local)
+                    pkg_name, len(valid_pip_specs), len(req_local)
                 ))
 
-                for pip_pkg in req_pip:
-                    clean_entry = str(pip_pkg).strip()
-                    if clean_entry and clean_entry not in pip_deps:
+                for clean_entry in valid_pip_specs:
+                    if clean_entry not in pip_deps:
                         pip_deps.append(clean_entry)
                         log(f"   │  • PIP: + '{clean_entry}'")
 
@@ -500,12 +524,19 @@ class LocalLinkerService:
     # =========================================================================
 
     @classmethod
-    def _install_dependencies_safely(cls, core, venv_path: str, dependencies: list[str], log, status_callback=None) -> tuple[bool, str]:
-        site_folder = "Lib" if os.name == 'nt' else "lib"
-        site_pkgs_dir = os.path.join(venv_path, site_folder, "site-packages")
-        if not os.path.exists(site_pkgs_dir):
-            site_pkgs_dir = AptLogic._get_site_packages_dir(venv_path)
+    def _install_dependencies_safely(
+        cls,
+        core,
+        venv_path: str,
+        dependencies: list[str],
+        log,
+        status_callback=None,
+        target_env: dict = None
+    ) -> tuple[bool, str]:
+        if target_env is None:
+            target_env = AptLogic._get_target_env(venv_path)
 
+        site_pkgs_dir = AptLogic._get_site_packages_dir(venv_path)
         installed_versions = cls._collect_installed_versions(site_pkgs_dir)
         installed_on_disk = set(installed_versions.keys())
 
@@ -518,6 +549,9 @@ class LocalLinkerService:
         for dep in dependencies:
             raw_dep = str(dep).strip()
             if not raw_dep:
+                continue
+
+            if not RequirementsParser.is_marker_valid(raw_dep, target_env=target_env):
                 continue
 
             clean_name = RequirementsParser._extract_package_name(raw_dep)
@@ -535,9 +569,9 @@ class LocalLinkerService:
                 missing_dependencies.append(raw_dep)
                 continue
 
-            # 2. Kontrola požadovanej verzie
+            # 2. Kontrola požadovanej verzie cez jednotný RequirementsParser
             installed_ver = installed_versions.get(norm_name, "")
-            if not cls._version_satisfied(raw_dep, installed_ver):
+            if not RequirementsParser.is_satisfied(raw_dep, installed_ver, target_env=target_env):
                 t_msg = LanguageBridge.translate(
                     "linker_pip_mismatch",
                     "{0} (na disku: {1}, požadované: {2}) -> ⚡ ZMENA VERZIE"
@@ -546,10 +580,9 @@ class LocalLinkerService:
                 missing_dependencies.append(raw_dep)
                 continue
 
-            # 3. Kontrola extras príznakov
-            extras_match = re.search(r"\[([^\]]+)\]", raw_dep)
-            if extras_match:
-                extras_list = [AptLogic._normalize(e) for e in extras_match.group(1).split(",") if e.strip()]
+            # 3. Kontrola extras príznakov cez jednotný RequirementsParser
+            extras_list = RequirementsParser.extract_extras(raw_dep)
+            if extras_list:
                 extras_map = AptLogic.get_extras_map_from_metadata(venv_path, norm_name)
                 missing_children = [
                     child for ext in extras_list
@@ -573,16 +606,16 @@ class LocalLinkerService:
         # VÝSLEDOK DIFF ANALÝZY
         if not missing_dependencies:
             log("   └─ " + LanguageBridge.translate(
-                "linker_all_pip_ok", 
+                "linker_all_pip_ok",
                 "Výsledok diffu: Všetkých {0} externých požiadaviek je na disku plne splnených. Inštalácia je preskočená."
             ).format(satisfied_count))
-            
+
             if status_callback:
                 status_callback(AptState.COMPLETED_SKIPPED, "Diff overený", data={})
             return True, ""
 
         log("   └─ " + LanguageBridge.translate(
-            "linker_pip_needs_install", 
+            "linker_pip_needs_install",
             "Výsledok diffu: Vyhovuje: {0}, Vyžaduje doinštalovať / aktualizovať: {1}"
         ).format(satisfied_count, len(missing_dependencies)))
 
@@ -635,8 +668,7 @@ class LocalLinkerService:
 
     @classmethod
     def _manage_hook_files(cls, venv_path: str, packages_dict: dict, log) -> tuple[int, int]:
-        site_folder = "Lib" if os.name == 'nt' else "lib"
-        site_packages = os.path.join(venv_path, site_folder, "site-packages")
+        site_packages = AptLogic._get_site_packages_dir(venv_path)
         os.makedirs(site_packages, exist_ok=True)
 
         json_file = os.path.join(site_packages, "venvhub.json")
@@ -697,7 +729,9 @@ class LocalLinkerService:
     # =========================================================================
 
     @classmethod
-    def _build_module_state(cls, mod_name: str, mod_data: dict, venv_path: str, log) -> dict:
+    def _build_module_state(
+        cls, mod_name: str, mod_data: dict, venv_path: str, log, target_env: dict = None
+    ) -> Optional[dict]:
         meta_path = os.path.join(mod_data['path'], "local_meta.json")
         if not os.path.exists(meta_path):
             return {"packages": [], "extras_bound": {}}
@@ -709,38 +743,40 @@ class LocalLinkerService:
             log(LanguageBridge.translate("linker_err_reading_meta_keep", "  ⚠️ Metadáta modulu '{0}' nie je možné prečítať ({1}), ponechávam starý stav.").format(mod_name, str(e)))
             return None
 
+        raw_pip_list = meta.get("requires_pip", [])
+        reqs_map = RequirementsParser.parse_spec_list(
+            raw_pip_list if isinstance(raw_pip_list, list) else [],
+            target_env=target_env,
+            keep_markers=False,
+            source_hint=meta_path
+        )
+
         base_packages = []
         extras_bound = {}
 
-        for req_str in meta.get("requires_pip", []):
-            req_clean = str(req_str).strip()
-            if not req_clean:
-                continue
-
-            clean_name = RequirementsParser._extract_package_name(req_clean)
-            if not clean_name:
-                continue
-
-            norm_name = AptLogic._normalize(clean_name)
+        for norm_name, specs in reqs_map.items():
             base_packages.append(norm_name)
-
-            extras_match = re.search(r"\[([^\]]+)\]", req_clean)
-            if extras_match:
-                extras_list = [AptLogic._normalize(e) for e in extras_match.group(1).split(",") if e.strip()]
-                family = AptLogic.resolve_extras_family(venv_path, norm_name, extras_list)
-                if family:
-                    merged = set(extras_bound.get(norm_name, [])) | set(family)
-                    extras_bound[norm_name] = sorted(merged)
+            for req_clean in specs:
+                extras_list = RequirementsParser.extract_extras(req_clean)
+                if extras_list:
+                    family = AptLogic.resolve_extras_family(venv_path, norm_name, extras_list)
+                    if family:
+                        merged = set(extras_bound.get(norm_name, [])) | set(family)
+                        extras_bound[norm_name] = sorted(merged)
 
         return {"packages": sorted(list(set(base_packages))), "extras_bound": extras_bound}
 
     @classmethod
-    def _sync_apt_linker_state(cls, core, venv_path: str, all_packages_to_link: dict, log, status_callback=None):
+    def _sync_apt_linker_state(
+        cls, core, venv_path: str, all_packages_to_link: dict, log, status_callback=None, target_env: dict = None
+    ):
+        if target_env is None:
+            target_env = AptLogic._get_target_env(venv_path)
         old_bounds = AptLogic.load_linker_bounds(venv_path)
 
         modules_state = {}
         for mod_name, mod_data in all_packages_to_link.items():
-            entry = cls._build_module_state(mod_name, mod_data, venv_path, log)
+            entry = cls._build_module_state(mod_name, mod_data, venv_path, log, target_env=target_env)
             if entry is None:
                 entry = old_bounds.get(mod_name, {"packages": [], "extras_bound": {}})
             modules_state[mod_name] = entry
@@ -759,7 +795,7 @@ class LocalLinkerService:
             log(LanguageBridge.translate("linker_no_pkgs_released", "  ✔ Žiadne balíčky neboli uvoľnené (autoremove nie je potrebný)."))
 
     # =========================================================================
-    # POMOCNÉ METÓDY (VERZIE A DISK)
+    # POMOCNÉ METÓDY (DISK)
     # =========================================================================
 
     @classmethod
@@ -772,23 +808,8 @@ class LocalLinkerService:
                 if entry.lower().endswith(".dist-info"):
                     stem = entry[:-len(".dist-info")]
                     name, _, version = stem.partition("-")
-                    versions[AptLogic._normalize(name)] = version
+                    if name:
+                        versions[AptLogic._normalize(name)] = version
         except Exception:
             pass
         return versions
-
-    @classmethod
-    def _version_satisfied(cls, raw_dep: str, installed_version: str) -> bool:
-        try:
-            dep = raw_dep.split(";")[0].strip()
-            if "@" in dep or "://" in dep or dep.startswith((".", "/", "\\", "git+")):
-                return True
-            dep = re.sub(r"\[[^\]]*\]", "", dep)
-            match = re.match(r"^[A-Za-z0-9_.\-]+\s*(.*)$", dep)
-            spec = match.group(1).strip().strip("()") if match else ""
-            if not spec or not installed_version:
-                return True
-            from packaging.specifiers import SpecifierSet
-            return SpecifierSet(spec).contains(installed_version, prereleases=True)
-        except Exception:
-            return True

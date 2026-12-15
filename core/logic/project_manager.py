@@ -24,7 +24,7 @@ from core.logic.path_logic.network_path import NetworkPathLogic
 from core.core_bridge import CoreBridge
 
 # --- INTEGRÁCIA PRE IDE NASTAVENIA ---
-from core.logic.vs_code_json import VSCodeIntegration
+from core.logic.vscode_user.sluzby.vs_code_json import VSCodeIntegration
 
 
 class ProjectCore:

@@ -1,5 +1,7 @@
 #----------------------------------------------------
-# Súbor: core/logic/sluzby/apt_ide_logic.py
+# Súbor: core/logic/vscode_user/sluzby/apt_ide_logic.py
+# Správa a liečenie IDE rozšírení pre VS Code a Cursor AI
+# Plne multiplatformový pre Windows aj Linux
 #----------------------------------------------------
 
 import os
@@ -9,7 +11,6 @@ import shutil
 import subprocess
 
 from core._path import Paths
-from core.core_states import IDEType
 from core.logic.vscode_user.sluzby.ide_paths import IDEPaths
 from core.logic.language_manager import LanguageManager
 from core.logic.commands.vscode_commands import VSCodeCommandDispatcher
@@ -39,20 +40,65 @@ class AptIDELogic:
         return ext_id.strip().lower()
 
     @staticmethod
+    def _find_site_packages_dir(venv_path: str) -> str | None:
+        """
+        Multiplatformové nájdenie site-packages.
+        Windows: venv/Lib/site-packages
+        Linux:   venv/lib/python3.x/site-packages alebo venv/lib/site-packages
+        """
+        if not venv_path or not os.path.exists(venv_path):
+            return None
+
+        # 1. Windows štandard
+        win_path = os.path.join(venv_path, "Lib", "site-packages")
+        if os.path.exists(win_path):
+            return win_path
+
+        # 2. Priamy lib/site-packages
+        direct_lib = os.path.join(venv_path, "lib", "site-packages")
+        if os.path.exists(direct_lib):
+            return direct_lib
+
+        # 3. Linux/POSIX štandard: lib/python3.X/site-packages
+        lib_dir = os.path.join(venv_path, "lib")
+        if os.path.exists(lib_dir):
+            try:
+                for entry in os.listdir(lib_dir):
+                    if entry.startswith("python"):
+                        candidate = os.path.join(lib_dir, entry, "site-packages")
+                        if os.path.exists(candidate):
+                            return candidate
+            except OSError:
+                pass
+
+        return None
+
+    @staticmethod
     def _get_ide_context(core) -> dict:
         """
-        Zistí aktívne IDE, profil, cesty a dispečer priamo cez nízkoúrovňový IDEPaths.
+        Zistí aktívne IDE, profil, cesty a dispečer priamo cez nový kontrakt IDEPaths.get_paths().
         """
         active_ide = getattr(core, 'active_ide', 'vscode')
-        portable_path = getattr(core, f"portable_{active_ide}_path", "")
+        ide_key = "cursor" if str(active_ide).lower().endswith("cursor") else "vscode"
+
+        portable_path = getattr(core, f"portable_{ide_key}_path", "")
         users_root = getattr(core, 'vscode_users_root', '')
         active_user = core.get_active_ide_user() if hasattr(core, 'get_active_ide_user') else ''
 
-        # Získanie ciest priamo cez IDEPaths bez cyklu cez CoreBridge
-        raw_status, executable = IDEPaths.get_raw_executable_info(active_ide, portable_path)
-        raw_mode, user_data_dir, extensions_dir = IDEPaths.get_raw_profile_paths(users_root, active_user, active_ide)
+        # Získanie ciest cez zjednotený kontrakt IDEPaths
+        paths_data = IDEPaths.get_paths(
+            portable_path=portable_path,
+            users_root=users_root,
+            active_user_id=active_user
+        )
+        ide_info = paths_data.get(ide_key, {})
 
-        # Zaistenie priečinkov a cesty k účtenke
+        executable = ide_info.get("exe_path")
+        user_data_dir = ide_info.get("user_data_dir", "")
+        extensions_dir = ide_info.get("extensions_dir", "")
+        ide_name = ide_info.get("display_name", "VS Code")
+
+        # Zaistenie existencie priečinkov profilu
         if extensions_dir:
             os.makedirs(extensions_dir, exist_ok=True)
         if user_data_dir:
@@ -62,15 +108,13 @@ class AptIDELogic:
             tracker_file = ""
 
         # Vytvorenie príkazového dispečera s overenou binárkou
-        if active_ide == "cursor":
+        if ide_key == "cursor":
             dispatcher = CursorAICommandDispatcher(custom_executable=executable)
-            ide_name = "Cursor"
         else:
             dispatcher = VSCodeCommandDispatcher(custom_executable=executable)
-            ide_name = "VS Code"
 
         return {
-            "active_ide": active_ide,
+            "active_ide": ide_key,
             "ide_name": ide_name,
             "active_user": active_user,
             "extensions_dir": extensions_dir,
@@ -88,14 +132,17 @@ class AptIDELogic:
         if not extensions_dir or not os.path.exists(extensions_dir):
             return installed
 
-        for folder_name in os.listdir(extensions_dir):
-            if folder_name.startswith('.'):
-                continue
+        try:
+            for folder_name in os.listdir(extensions_dir):
+                if folder_name.startswith('.'):
+                    continue
 
-            full_path = os.path.join(extensions_dir, folder_name)
-            if os.path.isdir(full_path):
-                clean_id = re.sub(r'-\d+\.\d+.*$', '', folder_name).lower()
-                installed[clean_id] = folder_name
+                full_path = os.path.join(extensions_dir, folder_name)
+                if os.path.isdir(full_path):
+                    clean_id = re.sub(r'-\d+\.\d+.*$', '', folder_name).lower()
+                    installed[clean_id] = folder_name
+        except OSError:
+            pass
                 
         return installed
 
@@ -217,9 +264,12 @@ class AptIDELogic:
                 ).format(ext_id=ext_id)
                 log_callback(msg_installing)
 
-                cmd = dispatcher.get("install_extension", extension_id=ext_id)
-                if ctx["active_user"] and extensions_dir:
-                    cmd.extend(["--extensions-dir", extensions_dir])
+                # Použitie dispečera s extensions_dir
+                cmd = dispatcher.get(
+                    "install_extension",
+                    extension_id=ext_id,
+                    extensions_dir=extensions_dir if ctx["active_user"] else None
+                )
 
                 try:
                     proc = subprocess.Popen(
@@ -317,9 +367,11 @@ class AptIDELogic:
 
             # 1. Odinštalovanie cez dispečer editora
             try:
-                cmd_un = dispatcher.get("uninstall_extension", extension_id=ext_id)
-                if ctx["active_user"] and extensions_dir:
-                    cmd_un.extend(["--extensions-dir", extensions_dir])
+                cmd_un = dispatcher.get(
+                    "uninstall_extension",
+                    extension_id=ext_id,
+                    extensions_dir=extensions_dir if ctx["active_user"] else None
+                )
                 subprocess.run(cmd_un, capture_output=True, shell=(os.name == 'nt'), creationflags=CREATE_NO_WINDOW)
             except Exception:
                 pass
@@ -353,8 +405,12 @@ class AptIDELogic:
         if not venv_path:
             return
 
-        site_folder = "Lib" if os.name == 'nt' else "lib"
-        vh_json = os.path.join(venv_path, site_folder, "site-packages", "venvhub.json")
+        # Multiplatformové nájdenie site-packages (Windows aj Linux)
+        site_packages = cls._find_site_packages_dir(venv_path)
+        if not site_packages:
+            return
+
+        vh_json = os.path.join(site_packages, "venvhub.json")
         if not os.path.exists(vh_json):
             return
 

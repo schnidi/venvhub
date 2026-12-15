@@ -7,13 +7,34 @@ import shutil
 import stat
 from core.logic.sluzby.HDD_space import HDDSpaceLogic
 from core.logic.language_manager import LanguageManager
+from core.logic.sluzby.system.os_detector import OSDetector
+from core.logic.sluzby.system.os_detector_states import OSType
+
 
 class CopyDelService:
     """
     Univerzálna, vysoko odolná služba na kopírovanie a mazanie súborov.
-    Podporuje sledovanie priebehu (v percentách) a okamžitý automatický 
-    REVERZ (vymazanie nakopírovaného), ak používateľ operáciu zruší.
+    Využíva centrálny pamäťový JSON z OSDetector (0 ms).
     """
+
+    @staticmethod
+    def _unlock_path(path: str) -> None:
+        """
+        Odomknutie práv pred prepisom / mazaním z pamäťového JSON-u:
+        - Windows: zachová stat.S_IWRITE.
+        - Linux/macOS: pridá zápis k existujúcim právam bez vymazania +r a +x.
+        """
+        try:
+            if OSDetector.get_type() == OSType.WINDOWS:
+                os.chmod(path, stat.S_IWRITE)
+            else:
+                st = os.stat(path)
+                if os.path.isdir(path):
+                    os.chmod(path, st.st_mode | stat.S_IRWXU)
+                else:
+                    os.chmod(path, st.st_mode | stat.S_IRUSR | stat.S_IWUSR)
+        except Exception:
+            pass
 
     @staticmethod
     def safe_copy_with_rollback(
@@ -24,21 +45,6 @@ class CopyDelService:
         progress_func=None, 
         delete_full_dst_on_rollback=False
     ) -> dict:
-        """
-        Inteligentné kopírovanie adresára.
-        
-        Args:
-            src_path: Zdrojový priečinok.
-            dst_path: Cieľový priečinok.
-            is_cancelled_func: Funkcia, ktorá vráti True, ak užívateľ stlačil Zrušiť.
-            log_func: Funkcia na prijímanie textových správ (napr. print alebo log.append).
-            progress_func: Funkcia prijímajúca (int) od 0 do 100 pre Progress Bar.
-            delete_full_dst_on_rollback: Ak je True, pri zrušení sa zmaže celá cieľová zložka.
-                                         Ak je False, zmažú sa len reálne nakopírované súbory.
-                                         
-        Returns:
-            dict: {'success': True/False, 'reason': 'OK', 'CANCELLED', 'INSUFFICIENT_SPACE', 'ERROR'}
-        """
         def _log(msg):
             if log_func: log_func(msg)
             
@@ -65,7 +71,7 @@ class CopyDelService:
 
         # 2. Príprava na kopírovanie
         copied_paths = []
-        current_item = [0] # Používame list, aby sme to mohli meniť vo vnútornej funkcii
+        current_item = [0]
 
         def _do_copy(s_dir, d_dir):
             if not os.path.exists(d_dir):
@@ -82,15 +88,13 @@ class CopyDelService:
                 if os.path.isdir(s_item):
                     _do_copy(s_item, d_item)
                 else:
-                    # Ochrana pred Read-Only pri prepisovaní
+                    # Odomknutie pred prepisom z pamäťového JSON-u
                     if os.path.exists(d_item):
-                        try: os.chmod(d_item, stat.S_IWRITE)
-                        except: pass
+                        CopyDelService._unlock_path(d_item)
                     
                     shutil.copy2(s_item, d_item)
                     copied_paths.append(d_item)
 
-                # Výpočet percent (smerom hore)
                 current_item[0] += 1
                 if total_items > 0 and current_item[0] % max(1, total_items // 100) == 0:
                     _prog(int((current_item[0] / total_items) * 100))
@@ -107,23 +111,20 @@ class CopyDelService:
             _log(LanguageManager.get("copy_log_rollback", "⚠️ Operácia prerušená používateľom. Začínam reverzný proces (mazanie)..."))
             
             if delete_full_dst_on_rollback:
-                # Ak mažeme všetko, zistíme zoznam všetkých súborov v cieli
                 rollback_items = HDDSpaceLogic.get_directory_info(dst_path)["items"]
             else:
-                # Ak mažeme len to, čo sme vytvorili, ideme presne odzadu (od súborov k zložkám)
                 rollback_items = list(reversed(copied_paths))
 
             total_rollback = len(rollback_items)
             
             for i, path in enumerate(rollback_items):
+                CopyDelService._unlock_path(path)
                 try:
-                    os.chmod(path, stat.S_IWRITE)
                     if os.path.isdir(path): os.rmdir(path)
                     else: os.remove(path)
-                except:
+                except Exception:
                     pass
                 
-                # Výpočet percent (smerom dole od % kde to seklo až po nulu)
                 if total_rollback > 0 and i % max(1, total_rollback // 50) == 0:
                     remaining_percent = int(((total_rollback - i) / total_rollback) * 100)
                     _prog(remaining_percent)
@@ -137,21 +138,12 @@ class CopyDelService:
             _log(msg)
             return {"success": False, "reason": "ERROR", "error": str(e)}
 
-
     @staticmethod
     def safe_delete_with_progress(
         target_path: str, 
         log_func=None, 
         progress_func=None
     ) -> dict:
-        """
-        Bezpečne vymaže zložku s výpočtom percent (od 0 do 100%).
-        
-        Args:
-            target_path: Priečinok alebo súbor na vymazanie.
-            log_func: Callback pre textový log.
-            progress_func: Callback pre percentá.
-        """
         def _log(msg):
             if log_func: log_func(msg)
             
@@ -166,8 +158,7 @@ class CopyDelService:
             _log(LanguageManager.get("del_log_analyzing", "🔍 Analyzujem obsah na vymazanie..."))
             
             if os.path.isfile(target_path):
-                try: os.chmod(target_path, stat.S_IWRITE)
-                except: pass
+                CopyDelService._unlock_path(target_path)
                 os.remove(target_path)
                 _prog(100)
                 return {"success": True, "reason": "OK"}
@@ -184,11 +175,11 @@ class CopyDelService:
             _log(msg)
 
             for i, path in enumerate(all_items):
+                CopyDelService._unlock_path(path)
                 try:
-                    os.chmod(path, stat.S_IWRITE)
                     if os.path.isdir(path): os.rmdir(path)
                     else: os.remove(path)
-                except:
+                except Exception:
                     pass
                 
                 if i % max(1, total_items // 100) == 0:

@@ -6,7 +6,7 @@ import os
 import json
 from PyQt6.QtWidgets import QWidget
 from PyQt6 import uic
-from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtCore import Qt, pyqtSignal, QSize
 
 from core.logic.pip_manager import PipManager
 from core.logic.language_manager import LanguageManager
@@ -16,7 +16,7 @@ from core.logic.skin_manager import SkinManager
 
 from core.logic.vscode_user.profile_manager import VSCodeProfileManager
 # Potrebné pre hard-sync pri prepnutí Venv-u (aby sa správal ako Master)
-from core.logic.vs_code_json import VSCodeIntegration
+from core.logic.vscode_user.sluzby.vs_code_json import VSCodeIntegration
 
 
 class QuickSettingsWindow(QWidget):
@@ -47,6 +47,14 @@ class QuickSettingsWindow(QWidget):
         self.retranslate_ui()
         self.venvs_cache = []
         self.connect_signals()
+
+    def sizeHint(self):
+        """Vráti presnú výšku potrebnú pre zobrazenie všetkých prvkov bez posuvníka."""
+        if hasattr(self, 'scrollAreaWidgetContents'):
+            content_h = self.scrollAreaWidgetContents.layout().sizeHint().height()
+            margins = self.main_v_layout.contentsMargins().top() + self.main_v_layout.contentsMargins().bottom()
+            return QSize(self.width(), content_h + margins + 2)
+        return super().sizeHint()
 
     def retranslate_ui(self):
         LanguageManager.translate_ui(self)
@@ -90,7 +98,7 @@ class QuickSettingsWindow(QWidget):
                 pkg, 
                 log, 
                 self.core.package_manager, 
-                core=self.core  # <--- DOPLNENÉ core
+                core=self.core
             )
             self.edit_pip_pkg.clear()
             if PipManager._current_worker:
@@ -161,7 +169,6 @@ class QuickSettingsWindow(QWidget):
             self.status_changed.emit()
             self.vscode_user_changed.emit()
 
-    
     def populate_language_combo(self):
         self.combo_language.blockSignals(True)
         self.combo_language.clear()
@@ -194,7 +201,6 @@ class QuickSettingsWindow(QWidget):
         if lang_code and lang_code != self.core.language:
             self.core.language = lang_code
             self.core.save_config()
-            # --- DOPLNENÉ: Načítanie nového jazyka (tým sa odošle signál do TitleBaru a celej appky) ---
             LanguageManager.load_language(lang_code)
             self.retranslate_ui()
             self.language_changed.emit(lang_code)
@@ -227,8 +233,6 @@ class QuickSettingsWindow(QWidget):
             
         self.combo_venv.blockSignals(False)
         current_selected_path = self.combo_venv.currentData()
-        # Nechceme tu natvrdo nastavovať Master pri načítaní panelu.
-        # Ak chceme iba udržať kompatibilitu so starým systémom:
         if current_selected_path and current_selected_path != self.core.active_venv_path:
             self.core.set_temporary_venv(current_selected_path)
         self.status_changed.emit()
@@ -238,24 +242,20 @@ class QuickSettingsWindow(QWidget):
         venv_path = self.combo_venv.itemData(index)
         
         if venv_path and venv_path != self.core.active_venv_path:
-            # 1. Zrušíme len temporary, robíme plný zápis ako "Master/Predvolený"
             self.core.active_venv_path = venv_path
             
-            # 2. Reálna inštalácia Mastera aj pre VS Code
             try:
                 self.core.save_config()
                 
                 project_path = Paths.get_project_path(self.core.projects_root, self.core.active_project)
                 VSCodeIntegration.set_default_interpreter(project_path, venv_path)
                 
-                # ZAVOLÁME CENTRÁLNU SLUŽBU
                 from core.logic.sluzby.local_packages_sync import LocalPackagesSyncService
                 LocalPackagesSyncService.sync_venv_to_vscode(self.core, venv_path)
                     
             except Exception as e:
                 print(LanguageManager.get("err_quick_venv_switch", "Chyba pri prepínaní Venvu z Rýchlych nastavení: {error}").format(error=e))
 
-            # 3. Vyšleme signály pre vizuálne prekreslenie
             self.status_changed.emit()
             self.venv_changed.emit()
 

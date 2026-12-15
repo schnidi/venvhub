@@ -4,6 +4,7 @@
 # Bezpečné riadenie vlákien cez QThread a weakref bez držania GUI widgetov vo vlákne.
 #----------------------------------------------------
 
+import warnings
 import weakref
 from PyQt6.QtCore import QObject, QThread, QTimer, Qt, pyqtSignal
 
@@ -242,7 +243,9 @@ class PipManager:
             sig = getattr(emitter, sig_name, None)
             if sig is not None:
                 try:
-                    sig.disconnect()
+                    with warnings.catch_warnings():
+                        warnings.simplefilter("ignore", RuntimeWarning)
+                        sig.disconnect()
                 except (TypeError, RuntimeError):
                     pass
 
@@ -295,8 +298,6 @@ class PipManager:
         PipManager._current_relay = relay
 
         def on_thread_finished():
-            # Odloženie na ďalší krok event loopu zaručí, že všetky queued signály
-            # (napr. finished_with_status) boli ešte pred odpojením doručené do okien.
             QTimer.singleShot(0, lambda: PipManager._cleanup_task(thread, worker, relay))
 
         thread.finished.connect(on_thread_finished, Qt.ConnectionType.QueuedConnection)

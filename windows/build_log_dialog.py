@@ -1,5 +1,6 @@
 #----------------------------------------
 # Súbor: windows/build_log_dialog.py
+# 100 % riadené externým QSS (0 inline štýlov).
 #----------------------------------------
 
 from PyQt6.QtWidgets import QDialog, QVBoxLayout, QTextEdit, QPushButton, QLabel, QWidget
@@ -27,11 +28,12 @@ class BuildLogDialog(QDialog):
         
         # 2. Hlavný layout okna bez okrajov pre titulkovú lištu
         self.main_layout = QVBoxLayout(self)
-        self.main_layout.setContentsMargins(1, 1, 1, 1) # 1px okraj kvôli viditeľnosti rámčeka
+        self.main_layout.setContentsMargins(1, 1, 1, 1)
         self.main_layout.setSpacing(0)
         
         # 3. Vložíme našu Custom Title Bar a skryjeme nepotrebné tlačidlá
         self.title_bar = CustomTitleBar(self)
+        self.title_bar.setObjectName("build_title_bar")
         self.title_bar.btn_minimize.hide()
         self.title_bar.btn_maximize.hide()
         self.title_bar.btn_about.hide()
@@ -39,23 +41,27 @@ class BuildLogDialog(QDialog):
         
         # 4. Vnútorný kontajner s okrajmi pre samotný obsah logu
         self.content_widget = QWidget()
+        self.content_widget.setObjectName("build_content_widget")
         layout = QVBoxLayout(self.content_widget)
         layout.setContentsMargins(15, 15, 15, 15)
         layout.setSpacing(10)
         
-        # Info Label
+        # Info Label (štýlovaný cez #lbl_build_status a property build_status)
         self.lbl_status = QLabel(LanguageManager.get("lbl_build_running", "Prebieha Build..."), self)
-        self.lbl_status.setStyleSheet("font-weight: bold; font-size: 14px; color: #007acc;")
+        self.lbl_status.setObjectName("lbl_build_status")
+        self._set_status_property("running")
         layout.addWidget(self.lbl_status)
 
-        # Log Console
+        # Log Console (štýlovaná cez #txt_build_log)
         self.text_log = QTextEdit(self)
+        self.text_log.setObjectName("txt_build_log")
         self.text_log.setReadOnly(True)
-        self.text_log.setStyleSheet("background-color: #000; color: #ccc; font-family: Consolas;")
         layout.addWidget(self.text_log)
 
         # Close/Cancel Button
         self.btn_close = QPushButton(LanguageManager.get("btn_cancel_or_close", "Zrušiť / Zavrieť"), self)
+        self.btn_close.setObjectName("btn_build_close")
+        self.btn_close.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_close.clicked.connect(self.on_close_click)
         layout.addWidget(self.btn_close)
         
@@ -70,19 +76,24 @@ class BuildLogDialog(QDialog):
         # Štart
         self.worker.start()
 
+    def _set_status_property(self, status: str):
+        """Nastaví dynamickú vlastnosť pre QSS selektory a obnoví štýl."""
+        self.lbl_status.setProperty("build_status", status)
+        self.lbl_status.style().unpolish(self.lbl_status)
+        self.lbl_status.style().polish(self.lbl_status)
+
     def append_log(self, text):
         self.text_log.append(text)
-        # Autoscroll
         sb = self.text_log.verticalScrollBar()
         sb.setValue(sb.maximum())
 
     def on_finished(self, success):
         if success:
             self.lbl_status.setText(LanguageManager.get("lbl_build_done", "✅ HOTOVO - ÚSPEŠNÉ"))
-            self.lbl_status.setStyleSheet("font-weight: bold; font-size: 14px; color: #2ecc71;")
+            self._set_status_property("success")
         else:
             self.lbl_status.setText(LanguageManager.get("lbl_build_failed", "❌ CHYBA - NEÚSPEŠNÉ"))
-            self.lbl_status.setStyleSheet("font-weight: bold; font-size: 14px; color: #e74c3c;")
+            self._set_status_property("error")
         
         self.btn_close.setText(LanguageManager.get("btn_close_dialog", "Zavrieť"))
 

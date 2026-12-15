@@ -4,12 +4,12 @@
 
 import os
 import json
-import shutil
 import re
-import stat
 from PyQt6.QtCore import QObject, pyqtSignal
 from core.logic.sluzby.copy_del import CopyDelService
-from core.logic.language_manager import LanguageManager
+from core.logic.vscode_user.sluzby.ide_paths import IDEPaths
+from core.logic.vscode_user.ide_state import ProfileState, IDEMessages
+
 
 class ProfileDeleteWorker(QObject):
     log_msg = pyqtSignal(str)
@@ -39,14 +39,16 @@ class VSCodeProfileManager:
         for item in os.listdir(root_path):
             profile_dir = os.path.join(root_path, item)
             if os.path.isdir(profile_dir):
-                meta_path = os.path.join(profile_dir, "meta.json")
+                subdirs = IDEPaths.get_profile_subdirs(profile_dir)
+                meta_path = subdirs["meta_path"]
                 display_name = item 
                 if os.path.exists(meta_path):
                     try:
                         with open(meta_path, 'r', encoding='utf-8') as f:
                             meta = json.load(f)
                             display_name = meta.get("display_name", item)
-                    except Exception: pass
+                    except Exception:
+                        pass
                 
                 profiles.append({"id": item, "display_name": display_name, "path": profile_dir})
         return sorted(profiles, key=lambda x: x["id"].lower())
@@ -54,50 +56,54 @@ class VSCodeProfileManager:
     @staticmethod
     def create_profile(root_path: str, user_id: str, display_name: str) -> dict:
         if not root_path or not os.path.exists(root_path):
-            return {"success": False, "error": LanguageManager.get("err_root_dir_not_exist", "Koreňový priečinok neexistuje.")}
+            return {
+                "success": False,
+                "state": ProfileState.ERR_ROOT_NOT_EXIST.value,
+                "error": IDEMessages.get(IDEMessages.ERR_ROOT_NOT_EXIST)
+            }
 
         safe_id = re.sub(r'[^a-zA-Z0-9_\-]', '', user_id.strip())
-        if not safe_id: return {"success": False, "error": LanguageManager.get("err_invalid_profile_id", "Neplatné ID profilu.")}
+        if not safe_id:
+            return {
+                "success": False,
+                "state": ProfileState.ERR_INVALID_ID.value,
+                "error": IDEMessages.get(IDEMessages.ERR_INVALID_ID)
+            }
 
         profile_dir = os.path.join(root_path, safe_id)
         if os.path.exists(profile_dir):
-            return {"success": False, "error": LanguageManager.get("err_profile_id_exists", "Profil s ID '{0}' už existuje.").format(safe_id)}
+            return {
+                "success": False,
+                "state": ProfileState.ERR_ID_EXISTS.value,
+                "error": IDEMessages.get(IDEMessages.ERR_ID_EXISTS, safe_id)
+            }
 
+        subdirs = IDEPaths.get_profile_subdirs(profile_dir)
         try:
             os.makedirs(profile_dir)
-            os.makedirs(os.path.join(profile_dir, "data", "User"))
-            os.makedirs(os.path.join(profile_dir, "data", "extensions"))
+            os.makedirs(subdirs["user_data_dir"])
+            os.makedirs(subdirs["extensions_dir"])
 
-            meta_path = os.path.join(profile_dir, "meta.json")
-            with open(meta_path, 'w', encoding='utf-8') as f:
+            with open(subdirs["meta_path"], 'w', encoding='utf-8') as f:
                 json.dump({"display_name": display_name.strip() or safe_id}, f, ensure_ascii=False, indent=4)
 
-            return {"success": True, "id": safe_id, "path": profile_dir}
+            return {
+                "success": True,
+                "state": ProfileState.SUCCESS.value,
+                "id": safe_id,
+                "path": profile_dir
+            }
         except Exception as e:
-            return {"success": False, "error": LanguageManager.get("err_create_profile", "Chyba pri vytváraní: {0}").format(e)}
-
-    @staticmethod
-    def _remove_readonly(func, path, exc_info):
-        try:
-            os.chmod(path, stat.S_IWRITE)
-            func(path)
-        except Exception: pass
+            return {
+                "success": False,
+                "state": ProfileState.ERR_CREATE_PROFILE.value,
+                "error": IDEMessages.get(IDEMessages.ERR_CREATE_PROFILE, str(e))
+            }
 
     @staticmethod
     def get_ide_profiles_dir(root_path: str, ide_type: str = "vscode") -> str:
-        """
-        Vráti cestu k priečinku profilov pre konkrétne IDE (napr. root/vscode alebo root/cursor).
-        Ak priečinok ešte neexistuje, automaticky ho vytvorí.
-        """
-        if not root_path:
-            return ""
-        subfolder = "cursor" if ide_type == "cursor" else "vscode"
-        target_dir = os.path.join(root_path, subfolder)
-        try:
-            os.makedirs(target_dir, exist_ok=True)
-        except OSError:
-            pass
-        return target_dir
+        """Vráti cestu k priečinku profilov pre konkrétne IDE."""
+        return IDEPaths.get_ide_profiles_dir(root_path, ide_type)
 
     @staticmethod
     def delete_profile(root_path: str, user_id: str) -> dict:

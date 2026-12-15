@@ -26,6 +26,8 @@ class AptState(str, Enum):
     COMPLETED_WARNING = "COMPLETED_WARNING"
     CORRUPT_STATE = "CORRUPT_STATE"
     FAILED = "FAILED"
+    EDITABLE_KEPT_EXPLICIT = "EDITABLE_KEPT_EXPLICIT"
+    EDITABLE_UNBOUND = "EDITABLE_UNBOUND"
 
     @property
     def default_template(self) -> tuple[str, str]:
@@ -47,6 +49,8 @@ class AptState(str, Enum):
             AptState.COMPLETED_WARNING: ("apt_state_completed_warning", "⚠️ [{mgr} Check] Dependency conflicts detected:\n{output}"),
             AptState.CORRUPT_STATE: ("apt_state_corrupt", "🛑 [APT: CORRUPT] Invalid state for venv '{venv}'. Recreate the environment."),
             AptState.FAILED: ("apt_state_failed", "❌ [APT: ERROR] {err}"),
+            AptState.EDITABLE_KEPT_EXPLICIT: ("apt_state_editable_kept_explicit", "🛡️ [APT: STATE - EDITABLE] Keeping manual editable package '{pkg}' (owned by explicit)."),
+            AptState.EDITABLE_UNBOUND: ("apt_state_editable_unbound", "🔓 [APT: STATE - EDITABLE] Unbound editable '{pkg}' (released: {children})"),
         }
         return templates.get(self, ("apt_state_unknown", "Unknown state: {err}"))
 

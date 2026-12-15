@@ -2,6 +2,7 @@
 #-------------------------------------------------------------------------------
 # Súbor: core/logic/sluzby/venv/venv_snapshot_engine.py
 # Proxmox-style snapshot engine pre venv kontajnery.
+# Plná podpora rekonštrukcie stavu vrátane privátnych balíčkov (package_origins).
 #-------------------------------------------------------------------------------
 
 import os
@@ -17,6 +18,7 @@ from core.logic.sluzby.packages.req_toml import ReqTomlService, TomlExportStatus
 from core.logic.sluzby.venv.pack_operation_state import AptState, AptStatusEvent
 from core.logic.sluzby.venv.pack_tree import PackageTreeService
 from core.logic.sluzby.language_bridge import LanguageBridge
+
 
 class VenvSnapshotEngine:
     SNAPSHOT_DIR_NAME = ".venvhub_snapshots"
@@ -110,6 +112,10 @@ class VenvSnapshotEngine:
             }
             linker[mod_name] = AptLogic._clean_linker_entry(pkgs, extras, system_pkgs=system_set)
 
+        # Zabezpečíme prenos evidencie pôvodu (package_origins)
+        raw_origins = snap_state.get("package_origins", {})
+        norm_origins = {N(k): str(v).strip() for k, v in raw_origins.items() if k and v}
+
         return {
             "system_packages": system_pkgs,
             "explicit": sorted({N(p) for p in snap_state.get("explicit", [])}),
@@ -118,6 +124,7 @@ class VenvSnapshotEngine:
             "requirements_extras_bound": norm_map(snap_state.get("requirements_extras_bound", {})),
             "linker_packages_bound": linker,
             "editable_packages_bound": dict(snap_state.get("editable_packages_bound", {})),
+            "package_origins": norm_origins,
         }
 
     @classmethod
@@ -420,6 +427,9 @@ class VenvSnapshotEngine:
         linker_map = {AptLogic._normalize(k): v for k, v in snap_linker.items()}
         venvhub_managed_names = set(editable_map.keys()) | set(linker_map.keys())
 
+        # Načítanie package_origins zo snapshotu
+        snap_origins = {AptLogic._normalize(k): str(v).strip() for k, v in snap_state.get("package_origins", {}).items() if k and v}
+
         to_install_standard: list[str] = []
         to_install_editable: list[tuple[str, str]] = []
         unchanged: list[str] = []
@@ -460,19 +470,25 @@ class VenvSnapshotEngine:
                 continue
             snap_dep_names.add(name)
 
-            target_ver = snap_locked.get(name)
-            if not target_ver:
-                m = re.search(r"==\s*([^\s;,]+)", dep)
-                if m:
-                    target_ver = m.group(1).strip()
-
-            clean_spec = f"{name}=={target_ver}" if target_ver else name
+            # AK má balíček direct URL (buď priamo v 'dep' s '@', alebo v package_origins):
+            if " @ " in dep:
+                clean_spec = dep
+            elif name in snap_origins:
+                clean_spec = f"{name} @ {snap_origins[name]}"
+            else:
+                target_ver = snap_locked.get(name)
+                if not target_ver:
+                    m = re.search(r"==\s*([^\s;,]+)", dep)
+                    if m:
+                        target_ver = m.group(1).strip()
+                clean_spec = f"{name}=={target_ver}" if target_ver else name
 
             if name not in flat_index:
                 to_install_standard.append(clean_spec)
                 missing.append(clean_spec)
             else:
                 curr_ver = flat_index[name].get("version")
+                target_ver = snap_locked.get(name)
                 if target_ver and curr_ver != target_ver:
                     to_install_standard.append(clean_spec)
                     version_changes.append({
@@ -487,7 +503,12 @@ class VenvSnapshotEngine:
         for name, ver in snap_locked.items():
             if name in snap_dep_names or name in venvhub_managed_names:
                 continue
-            clean_spec = f"{name}=={ver}"
+            
+            if name in snap_origins:
+                clean_spec = f"{name} @ {snap_origins[name]}"
+            else:
+                clean_spec = f"{name}=={ver}"
+
             if name not in flat_index:
                 to_install_standard.append(clean_spec)
                 missing.append(clean_spec)
@@ -646,7 +667,6 @@ class VenvSnapshotEngine:
                     if pkg not in AptLogic._collect_installed_versions(venv_path):
                         continue
                     
-                    # Odovzdáme stav SNAPSHOT_REMOVING cez CoreBridge
                     res = CoreBridge.uninstall_packages(
                         core, venv_path, [pkg], log, status_callback,
                         operation_state=AptState.SNAPSHOT_REMOVING
@@ -679,9 +699,7 @@ class VenvSnapshotEngine:
                     if res == EditableOperationStatus.ERROR:
                         return fail(LanguageBridge.translate("snap_err_editable_install_failed", "Inštalácia editovateľného balíčka zlyhala: {0}").format(pkg_name))
 
-            # =========================================================================
-            # OPRAVA: OFICIÁLNA SYNCHRONIZÁCIA LINKER MODULOV CEZ COREBRIDGE
-            # =========================================================================
+            # Synchronizácia Linker modulov
             if snap_state is not None:
                 cls._emit(AptState.SNAPSHOT_LINKER_SYNC, log_callback, status_callback, progress_pct=85)
                 local_root = getattr(core, "local_packages_root", "")
@@ -697,17 +715,18 @@ class VenvSnapshotEngine:
 
                 linker_result = CoreBridge.apply_local_links(core, venv_path, selected_linker_items, log, status_callback)
                 
-                # Ošetrenie návratových formátov z CoreBridge
                 if isinstance(linker_result, tuple):
                     l_stat = linker_result[0]
                     l_err = linker_result[1] if len(linker_result) > 1 else ""
                 else:
                     l_stat = linker_result
-                    l_err = "Neznáma chyba (Linker status len ako Enum)"
+                    l_err = LanguageBridge.translate(
+                        "snap_err_linker_unknown_status", 
+                        "Neznáma chyba (Linker status len ako Enum)"
+                    )
 
                 if l_stat in (LinkerOperationStatus.ERROR, LinkerOperationStatus.DEPENDENCY_ERROR, LinkerOperationStatus.MISSING_LOCAL_DEP):
                     return fail(LanguageBridge.translate("snap_err_linker_sync_failed", "Synchronizácia Linker modulov zlyhala: {0}").format(l_err))
-            # =========================================================================
 
             if snap_state:
                 try:

@@ -76,8 +76,15 @@ class CoreBridge:
     @classmethod
     def get_ide_state(cls, ide_type: str | IDEType, portable_path: str = "", users_root: str = "", active_user_id: str = "") -> dict:
         ide_str = ide_type.value if isinstance(ide_type, IDEType) else str(ide_type)
-        raw_status, executable = IDEPaths.get_raw_executable_info(ide_str, portable_path)
-        raw_mode, user_data_dir, extensions_dir = IDEPaths.get_raw_profile_paths(users_root, active_user_id, ide_str)
+        ide_key = "cursor" if str(ide_str).lower().endswith("cursor") else "vscode"
+
+        # Získanie dát z jednotného kontraktu IDEPaths
+        paths_data = IDEPaths.get_paths(
+            portable_path=portable_path,
+            users_root=users_root,
+            active_user_id=active_user_id
+        )
+        ide_info = paths_data.get(ide_key, {})
 
         status_map = {
             "portable": IDEStatus.PORTABLE,
@@ -89,18 +96,21 @@ class CoreBridge:
             "system_default": IDEProfileMode.SYSTEM_DEFAULT
         }
 
+        raw_status = ide_info.get("exe_source", "not_found")
+        raw_mode = ide_info.get("profile_source", "system_default")
+
         final_status = status_map.get(raw_status, IDEStatus.NOT_FOUND)
         final_mode = mode_map.get(raw_mode, IDEProfileMode.SYSTEM_DEFAULT)
-        final_ide_type = IDEType.CURSOR if ide_str == "cursor" else IDEType.VSCODE
+        final_ide_type = IDEType.CURSOR if ide_key == "cursor" else IDEType.VSCODE
 
         return {
             "ide_type": final_ide_type,
             "status": final_status,
             "is_ready": (final_status != IDEStatus.NOT_FOUND),
-            "executable": executable,
+            "executable": ide_info.get("exe_path"),
             "profile_mode": final_mode,
-            "user_data_dir": user_data_dir,
-            "extensions_dir": extensions_dir
+            "user_data_dir": ide_info.get("user_data_dir", ""),
+            "extensions_dir": ide_info.get("extensions_dir", "")
         }
 
     # =========================================================================
@@ -180,7 +190,6 @@ class CoreBridge:
                 core, venv_path, packages, log_callback, status_callback, operation_state=operation_state
             )
         return service.uninstall_packages(core, venv_path, packages, log_callback, status_callback)
-        
 
     # =========================================================================
     # LAZY SLUŽBA PRE EDITOVATEĽNÉ BALÍČKY PIP -E (EDITABLE_OPERATIONS)

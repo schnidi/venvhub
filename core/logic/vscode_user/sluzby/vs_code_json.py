@@ -1,5 +1,6 @@
 #----------------------------------------
-# Súbor: core/logic/vs_code_json.py (DUÁLNA SYNCHRONIZÁCIA: VS CODE + CURSOR)
+# Súbor: core/logic/vscode_user/sluzby/vs_code_json.py
+# (DUÁLNA SYNCHRONIZÁCIA: VS CODE + CURSOR)
 #----------------------------------------
 
 import os
@@ -12,7 +13,7 @@ class VSCodeIntegration:
     """
     Centrálny manažér konfigurácií pre vývojové editory (VS Code a Cursor AI).
     Všetky nastavenia (interpreter, venvPath, extraPaths, tasks, keybindings, settings)
-    udržiava v plnej a nezávislej synchronizácii pre oba editory.
+    udržiava v plnej a nezávislej synchronizácii pre oba editory na Windows aj Linuxe.
     """
 
     # =========================================================================
@@ -25,7 +26,8 @@ class VSCodeIntegration:
         if not project_path or not venv_path:
             return
 
-        python_exe = Paths.get_venv_python_exe_path(venv_path).replace("\\", "/")
+        # Multiplatformová cesta k Pythonu (Windows: Scripts/python.exe, Linux: bin/python)
+        python_exe = Paths.get_python_executable_path(venv_path).replace("\\", "/")
         venv_hub_root = os.path.dirname(os.path.normpath(venv_path)).replace("\\", "/")
 
         for ide_dir_name in Paths.IDE_CONFIG_DIR_NAMES:
@@ -52,7 +54,8 @@ class VSCodeIntegration:
         if not project_path or not venv_path:
             return
 
-        python_exe = Paths.get_venv_python_exe_path(venv_path).replace("\\", "/")
+        # Multiplatformová cesta k Pythonu (Windows: Scripts/python.exe, Linux: bin/python)
+        python_exe = Paths.get_python_executable_path(venv_path).replace("\\", "/")
         venv_hub_root = os.path.dirname(os.path.normpath(venv_path)).replace("\\", "/")
 
         for ide_dir_name in Paths.IDE_CONFIG_DIR_NAMES:
@@ -66,7 +69,7 @@ class VSCodeIntegration:
 
             config = VSCodeIntegration._load_json(settings_file) or {}
 
-            # Zápis oboch kľúčov pre plnú funkčnosť VS Code aj Cursoru
+            # Zápis kľúčov pre plnú funkčnosť VS Code aj Cursoru
             config["python.defaultInterpreterPath"] = python_exe
             config["python.venvPath"] = venv_hub_root
             config["python.terminal.activateEnvironment"] = True
@@ -118,11 +121,12 @@ class VSCodeIntegration:
 
     @staticmethod
     def repair_portable_path(project_path: str, new_venv_path: str, local_packages_root: str = ""):
-        """Opraví cesty v .vscode aj .cursor po zmene písmena USB disku."""
+        """Opraví cesty v .vscode aj .cursor po zmene písmena USB disku alebo umiestnenia."""
         if not project_path or not new_venv_path:
             return
 
-        new_py_path = Paths.get_venv_python_exe_path(new_venv_path).replace("\\", "/")
+        # Multiplatformová cesta k Pythonu (Windows: Scripts/python.exe, Linux: bin/python)
+        new_py_path = Paths.get_python_executable_path(new_venv_path).replace("\\", "/")
         new_hub_root = os.path.dirname(os.path.normpath(new_venv_path)).replace("\\", "/")
 
         for ide_dir_name in Paths.IDE_CONFIG_DIR_NAMES:
@@ -142,7 +146,14 @@ class VSCodeIntegration:
 
                 modified = False
 
-                if old_py_path.lower() != new_py_path.lower():
+                # Porovnanie: na Windows case-insensitive, na Linuxe case-sensitive
+                path_changed = (
+                    old_py_path.lower() != new_py_path.lower()
+                    if os.name == "nt"
+                    else old_py_path != new_py_path
+                )
+
+                if path_changed:
                     config["python.defaultInterpreterPath"] = new_py_path
                     config["python.venvPath"] = new_hub_root
                     modified = True
@@ -196,10 +207,17 @@ class VSCodeIntegration:
 
             # Prečistíme staré cesty z nášho lokálneho priečinka
             if local_packages_root and os.path.exists(local_packages_root):
-                norm_root = os.path.normpath(local_packages_root).replace("\\", "/").lower()
+                norm_root = os.path.normpath(local_packages_root).replace("\\", "/")
+                if os.name == "nt":
+                    norm_root = norm_root.lower()
+
                 extra_paths = [
                     p for p in extra_paths
-                    if not os.path.normpath(p).replace("\\", "/").lower().startswith(norm_root)
+                    if not (
+                        os.path.normpath(p).replace("\\", "/").lower().startswith(norm_root)
+                        if os.name == "nt"
+                        else os.path.normpath(p).replace("\\", "/").startswith(norm_root)
+                    )
                 ]
 
             # Pridáme aktuálne vybrané

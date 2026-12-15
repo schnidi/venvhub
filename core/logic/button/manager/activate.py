@@ -3,7 +3,7 @@
 #----------------------------------------
 
 from core._path import Paths
-from core.logic.vs_code_json import VSCodeIntegration
+from core.logic.vscode_user.sluzby.vs_code_json import VSCodeIntegration
 from core.logic.sluzby.local_packages_sync import LocalPackagesSyncService
 
 class ActivateHandler:

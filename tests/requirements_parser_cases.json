@@ -1,0 +1,532 @@
+{
+  "target_env": {
+    "python_version": "3.14",
+    "python_full_version": "3.14.2",
+    "sys_platform": "win32",
+    "os_name": "nt",
+    "platform_system": "Windows"
+  },
+  "extract_package_name": [
+    {
+      "id": "basic_name",
+      "input": "requests",
+      "expected_raw": "requests",
+      "expected_norm": "requests"
+    },
+    {
+      "id": "pep503_dots_caps",
+      "input": "Zope.interface>=5.0",
+      "expected_raw": "Zope.interface",
+      "expected_norm": "zope-interface"
+    },
+    {
+      "id": "extras_and_marker",
+      "input": "Flask[async,dotenv]>=2.0; python_version >= '3.10'",
+      "expected_raw": "Flask",
+      "expected_norm": "flask"
+    },
+    {
+      "id": "parentheses_specifier",
+      "input": "requests (>=2.28.0, <3.0)",
+      "expected_raw": "requests",
+      "expected_norm": "requests"
+    },
+    {
+      "id": "arbitrary_equality",
+      "input": "click===8.1.7",
+      "expected_raw": "click",
+      "expected_norm": "click"
+    },
+    {
+      "id": "compatible_release",
+      "input": "crayons~=0.4.0",
+      "expected_raw": "crayons",
+      "expected_norm": "crayons"
+    },
+    {
+      "id": "local_version_plus",
+      "input": "torch==2.1.0+cu118",
+      "expected_raw": "torch",
+      "expected_norm": "torch"
+    },
+    {
+      "id": "epoch_pre_post_dev",
+      "input": "my_pkg==1!2.0.0rc1.post1.dev0",
+      "expected_raw": "my_pkg",
+      "expected_norm": "my-pkg"
+    },
+    {
+      "id": "pep508_direct_ref",
+      "input": "emoji @ https://files.pythonhosted.org/packages/source/e/emoji/emoji-2.2.0.tar.gz",
+      "expected_raw": "emoji",
+      "expected_norm": "emoji"
+    },
+    {
+      "id": "pep508_direct_ref_extras_marker",
+      "input": "my-lib[extra]@https://example.com/lib.whl; sys_platform == 'win32'",
+      "expected_raw": "my-lib",
+      "expected_norm": "my-lib"
+    },
+    {
+      "id": "bare_targz_url",
+      "input": "https://files.pythonhosted.org/packages/source/e/emoji/emoji-2.2.0.tar.gz",
+      "expected_raw": "emoji",
+      "expected_norm": "emoji"
+    },
+    {
+      "id": "bare_wheel_url",
+      "input": "https://example.com/wheels/foo_bar-1.2.3-py3-none-any.whl",
+      "expected_raw": "foo_bar",
+      "expected_norm": "foo-bar"
+    },
+    {
+      "id": "git_subdirectory",
+      "input": "git+https://github.com/schnidi/python_packages.git#subdirectory=pydiskinfo",
+      "expected_raw": "pydiskinfo",
+      "expected_norm": "pydiskinfo"
+    },
+    {
+      "id": "git_egg_fragment_with_extras",
+      "input": "git+https://github.com/user/my-repo.git@v1.2.3#egg=custom_pkg[dev]",
+      "expected_raw": "custom_pkg",
+      "expected_norm": "custom-pkg"
+    },
+    {
+      "id": "git_plain_branch",
+      "input": "git+https://github.com/user/awesome-lib.git@main",
+      "expected_raw": "awesome-lib",
+      "expected_norm": "awesome-lib"
+    },
+    {
+      "id": "ssh_git_format",
+      "input": "git@github.com:org/private_tool.git@v2.0",
+      "expected_raw": "private_tool",
+      "expected_norm": "private-tool"
+    },
+    {
+      "id": "local_wheel_path",
+      "input": "./local/wheels/sample_pkg-0.1.0-py3-none-any.whl",
+      "expected_raw": "sample_pkg",
+      "expected_norm": "sample-pkg"
+    }
+  ],
+  "extract_extras": [
+    {
+      "id": "single_extra",
+      "input": "requests[socks]>=2.28.0",
+      "expected": ["socks"]
+    },
+    {
+      "id": "multiple_extras_normalized_with_marker",
+      "input": "Flask[async, Dot_Env]>=2.0; python_version >= '3.10'",
+      "expected": ["async", "dot-env"]
+    },
+    {
+      "id": "direct_ref_extras",
+      "input": "my_pkg[extra_one, Extra.Two] @ https://example.com/pkg.tar.gz",
+      "expected": ["extra-one", "extra-two"]
+    },
+    {
+      "id": "no_extras",
+      "input": "colorama==0.4.6",
+      "expected": []
+    },
+    {
+      "id": "marker_extra_ignored",
+      "input": "pkg; extra == 'dev'",
+      "expected": []
+    }
+  ],
+  "has_version_specifier": [
+    {
+      "id": "exact_pin",
+      "input": "colorama==0.4.4",
+      "expected": true
+    },
+    {
+      "id": "lower_bound_with_marker",
+      "input": "colorama>=0.4; sys_platform == 'win32'",
+      "expected": true
+    },
+    {
+      "id": "no_version_only_marker",
+      "input": "colorama; sys_platform == 'win32'",
+      "expected": false
+    },
+    {
+      "id": "parentheses_multiple_ops",
+      "input": "Zope.interface (>= 1.0, != 1.5.*)",
+      "expected": true
+    },
+    {
+      "id": "local_version_with_inline_comment",
+      "input": "torch==2.1.0+cu118  # cuda build",
+      "expected": true
+    },
+    {
+      "id": "epoch_pre_post_dev",
+      "input": "my_pkg==1!2.0.0rc1.post1.dev0",
+      "expected": true
+    },
+    {
+      "id": "arbitrary_eq",
+      "input": "click===8.1.7",
+      "expected": true
+    },
+    {
+      "id": "tilde_eq",
+      "input": "crayons~=0.4.0",
+      "expected": true
+    },
+    {
+      "id": "only_extras_no_version",
+      "input": "requests[socks]",
+      "expected": false
+    },
+    {
+      "id": "bare_targz_url",
+      "input": "https://files.pythonhosted.org/packages/source/e/emoji/emoji-2.2.0.tar.gz",
+      "expected": false
+    },
+    {
+      "id": "git_subdir_url",
+      "input": "git+https://github.com/schnidi/python_packages.git#subdirectory=pydiskinfo",
+      "expected": false
+    },
+    {
+      "id": "direct_ref_at_url",
+      "input": "emoji @ https://files.pythonhosted.org/packages/source/e/emoji/emoji-2.2.0.tar.gz",
+      "expected": false
+    },
+    {
+      "id": "editable_local",
+      "input": "-e ./local_packages/pip1",
+      "expected": false
+    },
+    {
+      "id": "local_wheel",
+      "input": "./wheels/foo-1.0-py3-none-any.whl",
+      "expected": false
+    }
+  ],
+  "is_version_locked": [
+    {
+      "id": "eq_locked",
+      "input": "colorama==0.4.4",
+      "expected": true
+    },
+    {
+      "id": "wildcard_eq_locked",
+      "input": "colorama==0.4.*",
+      "expected": true
+    },
+    {
+      "id": "arbitrary_eq_locked",
+      "input": "click===8.1.7",
+      "expected": true
+    },
+    {
+      "id": "compatible_release_locked",
+      "input": "crayons~=0.4.0",
+      "expected": true
+    },
+    {
+      "id": "lte_locked",
+      "input": "idna<=3.7",
+      "expected": true
+    },
+    {
+      "id": "lt_locked",
+      "input": "idna<4.0",
+      "expected": true
+    },
+    {
+      "id": "range_with_upper_bound",
+      "input": "requests>=2.28.0,<3.0",
+      "expected": true
+    },
+    {
+      "id": "open_gte",
+      "input": "requests>=2.28.0",
+      "expected": false
+    },
+    {
+      "id": "open_gt",
+      "input": "requests>2.0",
+      "expected": false
+    },
+    {
+      "id": "open_neq",
+      "input": "requests!=2.30.0",
+      "expected": false
+    },
+    {
+      "id": "unpinned_pkg",
+      "input": "requests",
+      "expected": false
+    },
+    {
+      "id": "inactive_marker_unlocked",
+      "input": "tomli==2.0.0; python_version < '3.11'",
+      "expected": false
+    },
+    {
+      "id": "active_marker_locked",
+      "input": "importlib-metadata==6.0.0; python_version >= '3.10'",
+      "expected": true
+    },
+    {
+      "id": "url_locked",
+      "input": "https://example.com/emoji-2.2.0.tar.gz",
+      "expected": true
+    },
+    {
+      "id": "git_locked",
+      "input": "git+https://github.com/schnidi/python_packages.git#subdirectory=pydiskinfo",
+      "expected": true
+    },
+    {
+      "id": "direct_ref_locked",
+      "input": "emoji @ https://example.com/emoji-2.2.0.tar.gz",
+      "expected": true
+    },
+    {
+      "id": "editable_locked",
+      "input": "-e C:/projects/pip1",
+      "expected": true
+    }
+  ],
+  "is_same_spec": [
+    {
+      "id": "same_ignoring_case_spaces_marker",
+      "spec_a": "Colorama >= 0.4",
+      "spec_b": "colorama>=0.4; sys_platform == 'win32'",
+      "expected": true
+    },
+    {
+      "id": "same_ignoring_extras_and_spec_order_parens",
+      "spec_a": "requests[b, a] (<3.0, >=2.28)",
+      "spec_b": "Requests[a,b]>=2.28,<3.0; python_version>='3.10'",
+      "expected": true
+    },
+    {
+      "id": "same_pep503_with_comment",
+      "spec_a": "zope.interface==7.0  # pin",
+      "spec_b": "Zope_interface==7.0",
+      "expected": true
+    },
+    {
+      "id": "different_version_override",
+      "spec_a": "colorama==0.3",
+      "spec_b": "colorama>=0.4; sys_platform == 'win32'",
+      "expected": false
+    },
+    {
+      "id": "different_extras",
+      "spec_a": "requests[socks]>=2.28",
+      "spec_b": "requests>=2.28",
+      "expected": false
+    },
+    {
+      "id": "same_direct_ref_with_marker",
+      "spec_a": "emoji @ https://example.com/a.whl",
+      "spec_b": "emoji @ https://example.com/a.whl; sys_platform == 'win32'",
+      "expected": true
+    },
+    {
+      "id": "different_direct_ref_url",
+      "spec_a": "emoji @ https://example.com/a.whl",
+      "spec_b": "emoji @ https://example.com/b.whl",
+      "expected": false
+    },
+    {
+      "id": "same_editable_slash_normalization",
+      "spec_a": "-e C:\\projects\\pip1",
+      "spec_b": "-e C:/projects/pip1",
+      "expected": true
+    },
+    {
+      "id": "same_git_url_with_marker",
+      "spec_a": "git+https://github.com/u/r.git#subdirectory=pkg",
+      "spec_b": "git+https://github.com/u/r.git#subdirectory=pkg; sys_platform=='win32'",
+      "expected": true
+    }
+  ],
+  "is_satisfied": [
+    {
+      "id": "exact_match",
+      "spec": "colorama==0.4.4",
+      "installed": "0.4.4",
+      "expected": true
+    },
+    {
+      "id": "exact_mismatch",
+      "spec": "colorama==0.4.4",
+      "installed": "0.4.6",
+      "expected": false
+    },
+    {
+      "id": "wildcard_match",
+      "spec": "pkg==1.2.*",
+      "installed": "1.2.5",
+      "expected": true
+    },
+    {
+      "id": "wildcard_mismatch",
+      "spec": "pkg==1.2.*",
+      "installed": "1.3.0",
+      "expected": false
+    },
+    {
+      "id": "tilde_2_parts_match",
+      "spec": "crayons~=0.4.0",
+      "installed": "0.4.5",
+      "expected": true
+    },
+    {
+      "id": "tilde_2_parts_mismatch",
+      "spec": "crayons~=0.4.0",
+      "installed": "0.5.0",
+      "expected": false
+    },
+    {
+      "id": "tilde_3_parts_match",
+      "spec": "pkg~=1.4.2",
+      "installed": "1.4.9",
+      "expected": true
+    },
+    {
+      "id": "tilde_3_parts_mismatch_minor",
+      "spec": "pkg~=1.4.2",
+      "installed": "1.5.0",
+      "expected": false
+    },
+    {
+      "id": "arbitrary_eq_match",
+      "spec": "click===8.1.7",
+      "installed": "8.1.7",
+      "expected": true
+    },
+    {
+      "id": "arbitrary_eq_mismatch",
+      "spec": "click===8.1.7",
+      "installed": "8.1.8",
+      "expected": false
+    },
+    {
+      "id": "compound_range_excluded",
+      "spec": "pkg>=1.0,!=1.5.0,<2.0",
+      "installed": "1.5.0",
+      "expected": false
+    },
+    {
+      "id": "compound_range_ok",
+      "spec": "pkg>=1.0,!=1.5.0,<2.0",
+      "installed": "1.6.0",
+      "expected": true
+    },
+    {
+      "id": "local_version_match",
+      "spec": "torch==2.1.0+cu118",
+      "installed": "2.1.0+cu118",
+      "expected": true
+    },
+    {
+      "id": "local_version_mismatch",
+      "spec": "torch==2.1.0+cu118",
+      "installed": "2.1.0+cpu",
+      "expected": false
+    },
+    {
+      "id": "epoch_match",
+      "spec": "pkg==1!2.0.0",
+      "installed": "1!2.0.0",
+      "expected": true
+    },
+    {
+      "id": "prerelease_not_final",
+      "spec": "pkg==1.0rc1",
+      "installed": "1.0.0",
+      "expected": false
+    },
+    {
+      "id": "inactive_marker_missing_ok",
+      "spec": "tomli>=2.0.0; python_version < '3.11'",
+      "installed": "",
+      "expected": true
+    },
+    {
+      "id": "active_marker_missing_fail",
+      "spec": "pluggy>=1.0.0; sys_platform == 'win32'",
+      "installed": "",
+      "expected": false
+    }
+  ],
+  "is_marker_valid": [
+    {
+      "id": "win32_and_py312",
+      "spec": "pluggy>=1.0; sys_platform == \"win32\" and python_version >= \"3.12\"",
+      "expected": true
+    },
+    {
+      "id": "linux_or_old_py",
+      "spec": "uvloop>=0.19; sys_platform == \"linux\" or python_version < \"3.8\"",
+      "expected": false
+    },
+    {
+      "id": "os_name_and_platform_system",
+      "spec": "foo>=1.0; os_name == \"nt\" and platform_system == \"Windows\"",
+      "expected": true
+    },
+    {
+      "id": "full_version_gte",
+      "spec": "bar>=1.0; python_full_version >= \"3.14.2\"",
+      "expected": true
+    },
+    {
+      "id": "full_version_lt",
+      "spec": "baz>=1.0; python_full_version < \"3.14.2\"",
+      "expected": false
+    }
+  ],
+  "parse_requirements_files": [
+    {
+      "id": "full_syntax_with_nested_continuation_and_traversal",
+      "files": {
+        "base.txt": [
+          "# zakladne zavislosti",
+          "Zope.interface>=5.0  # PEP 503",
+          "requests[socks]>=2.28.0; \\",
+          "  sys_platform == \"win32\""
+        ],
+        "requirements.txt": [
+          "-r base.txt",
+          "-r ../outside_secret.txt",
+          "colorama>=0.4; sys_platform == \"win32\"  # inline comment",
+          "iniconfig>=2.0.0; python_version < \"3.10\"",
+          "iniconfig>=2.0.0; python_version >= \"3.10\"",
+          "git+https://github.com/schnidi/python_packages.git#subdirectory=pydiskinfo",
+          "https://files.pythonhosted.org/packages/source/e/emoji/emoji-2.2.0.tar.gz",
+          "-e ./local_pkg"
+        ]
+      },
+      "local_editable_pkg": {
+        "dir": "local_pkg",
+        "name": "moj-test-balicek"
+      },
+      "keep_markers": true,
+      "expected_keys": [
+        "colorama",
+        "emoji",
+        "iniconfig",
+        "moj-test-balicek",
+        "pydiskinfo",
+        "requests",
+        "zope-interface"
+      ],
+      "expected_counts": {
+        "iniconfig": 2
+      }
+    }
+  ]
+}

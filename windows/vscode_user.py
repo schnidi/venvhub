@@ -3,6 +3,7 @@
 #----------------------------------------
 
 import os
+import subprocess
 from PyQt6.QtWidgets import QDialog, QVBoxLayout, QWidget, QFileDialog, QMessageBox, QListWidgetItem
 from PyQt6 import uic
 from PyQt6.QtCore import Qt, QThread, QTimer, pyqtSignal, pyqtSlot
@@ -13,6 +14,8 @@ from windows.custom_title_bar import CustomTitleBar
 from core.logic.vscode_user.profile_manager import VSCodeProfileManager, ProfileDeleteWorker
 from core.logic.language_manager import LanguageManager
 from core.logic.vscode_user.system_sync import SystemSyncWorker
+from core.logic.sluzby.system.os_detector import OSDetector, OSType
+from core.logic.sluzby.windows_location import WindowLocation
 from windows.progress_dialog import ProgressDialog
 from windows.custom_message_box import CustomMessageBox
 
@@ -82,6 +85,7 @@ class VSCodeUserWindow(QDialog):
 
         self.refresh_ui_from_config()
         self.refresh_profiles_list()
+        WindowLocation.restore_position(self, "vscode_user_window")
 
     def get_current_profiles_dir(self) -> str:
         """Vráti cestu k podpriečinku aktuálneho editora (root/vscode alebo root/cursor)."""
@@ -181,6 +185,7 @@ class VSCodeUserWindow(QDialog):
             self._warn_operation_running()
             event.ignore()
             return
+        WindowLocation.save_position(self, "vscode_user_window")
         self._cleanup_before_close()
         event.accept()
 
@@ -188,6 +193,7 @@ class VSCodeUserWindow(QDialog):
         if self.operation_running:
             self._warn_operation_running()
             return
+        WindowLocation.save_position(self, "vscode_user_window")
         self._cleanup_before_close()
         super().reject()
 
@@ -335,7 +341,25 @@ class VSCodeUserWindow(QDialog):
         user_id = selected_items[0].data(Qt.ItemDataRole.UserRole)
         profile_path = os.path.join(self.get_current_profiles_dir(), user_id)
         if os.path.exists(profile_path):
-            os.startfile(profile_path)
+            try:
+                os_type = OSDetector.get_type()
+                if os_type == OSType.WINDOWS:
+                    os.startfile(profile_path)
+                elif os_type == OSType.MACOS:
+                    subprocess.Popen(
+                        ["open", profile_path],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                    )
+                else:
+                    subprocess.Popen(
+                        ["xdg-open", profile_path],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                    )
+            except Exception as e:
+                err_title = LanguageManager.get("title_error", "Chyba")
+                self.log_message(f"{err_title}: {e}")
         else:
             self.log_message(
                 LanguageManager.get("msg_profile_dir_not_exists", "Priečinok profilu na disku neexistuje!")

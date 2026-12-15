@@ -50,6 +50,8 @@ class AptState(str, Enum):
     SNAPSHOT_ROLLBACK = "SNAPSHOT_ROLLBACK"
     SNAPSHOT_ROLLBACK_SUCCESS = "SNAPSHOT_ROLLBACK_SUCCESS"
     SNAPSHOT_ROLLBACK_FAILED = "SNAPSHOT_ROLLBACK_FAILED"
+    EDITABLE_KEPT_EXPLICIT = "EDITABLE_KEPT_EXPLICIT"
+    EDITABLE_UNBOUND = "EDITABLE_UNBOUND"
     
 
     @property
@@ -93,6 +95,8 @@ class AptState(str, Enum):
             AptState.SNAPSHOT_ROLLBACK: ("snap_rollback", "↩️ Obnova zo snapshotu zlyhala ({err}). Vraciam kontajner do stavu pred operáciou..."),
             AptState.SNAPSHOT_ROLLBACK_SUCCESS: ("snap_rollback_success", "↩️ Kontajner bol vrátený do pôvodného stavu. Obnova zo snapshotu zlyhala: {err}"),
             AptState.SNAPSHOT_ROLLBACK_FAILED: ("snap_rollback_failed", "❌ Obnova zo snapshotu zlyhala: {err}. Návrat do pôvodného stavu tiež zlyhal. Záloha: {file}"),
+            AptState.EDITABLE_KEPT_EXPLICIT: ("apt_state_editable_kept_explicit", "🛡️ [APT: STATE - EDITABLE] Keeping manual editable package '{pkg}' (owned by explicit)."),
+            AptState.EDITABLE_UNBOUND: ("apt_state_editable_unbound", "🔓 [APT: STATE - EDITABLE] Unbound editable '{pkg}' (released: {children})"),
         }
         return templates.get(self, ("apt_state_unknown", "Unknown state: {err}"))
 

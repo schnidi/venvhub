@@ -1,6 +1,9 @@
-#----------------------------------------
+#-------------------------------------------------------------------------------
 # Súbor: core/logic/box/ide_settings.py
-#----------------------------------------
+# UI Kontrolér pre tlačidlá a nastavenia editorov (VS Code / Cursor AI).
+# Napojený výhradne na IDEPaths a OSDetector.
+# 0 duplicitného hľadania na disku, plne multiplatformový.
+#-------------------------------------------------------------------------------
 
 import os
 from PyQt6.QtWidgets import QFileDialog
@@ -8,7 +11,9 @@ from PyQt6.QtCore import QObject, pyqtSignal, QSize
 from PyQt6.QtGui import QIcon
 
 from core._path import Paths
-from core.logic.ide_detector import IDEDetector
+from core.logic.vscode_user.sluzby.ide_paths import IDEPaths
+from core.logic.sluzby.system.os_detector import OSDetector
+from core.logic.sluzby.system.os_detector_states import OSType
 
 # --- MOSTY (JAZYK AJ DIALÓGY) - ZERO COUPLING ---
 from core.logic.sluzby.language_bridge import LanguageBridge
@@ -18,15 +23,15 @@ from core.logic.sluzby.dialog_bridge import DialogBridge
 class _IDESignals(QObject):
     """
     Interný nositeľ signálu pre zmenu stavu IDE.
-    Vysiela stavové dáta do všetkých pripojených GUI okien.
+    Vysiela stavový slovník (dict) do všetkých pripojených GUI okien.
     """
     ide_state_changed = pyqtSignal(dict)
 
 
 class IDESettingsHandler:
     """
-    Centrálna logika pre správu a konfiguráciu editorov (VS Code / Cursor AI).
-    Rieši stav, ikony, tooltipy, povolenia tlačidiel a vysielanie signálov pre GUI.
+    Centrálna prezentačná logika pre správu a konfiguráciu editorov (VS Code / Cursor AI).
+    Rieši stav tlačidiel, ikony, tooltipy, preleštenie QSS štýlov a roletku v nastaveniach.
     """
 
     _signals = _IDESignals()
@@ -62,18 +67,32 @@ class IDESettingsHandler:
 
     @classmethod
     def is_active_ide_ready(cls, core) -> bool:
-        """Vráti True, ak je zvolený editor pripravený (systémový alebo portable)."""
+        """Vráti True, ak je zvolený aktívny editor pripravený (systémový alebo portable)."""
         active = getattr(core, "active_ide", "vscode")
-        if active == "cursor":
-            return cls.is_cursor_ready(core)
-        return cls.is_vscode_ready(core)
+        return cls.is_ide_ready(active, core)
+
+    @classmethod
+    def is_ide_ready(cls, ide_type: str, core) -> bool:
+        """Overí pripravenosť editora priamo cez centrálny slovník IDEPaths.get_paths()."""
+        ide_key = "cursor" if str(ide_type).lower().endswith("cursor") else "vscode"
+        portable_path = getattr(core, f"portable_{ide_key}_path", "")
+        
+        # Získanie čistého slovníka ciest (využíva náš OSDetector)
+        paths_data = IDEPaths.get_paths(portable_path=portable_path)
+        ide_info = paths_data.get(ide_key, {})
+        return bool(ide_info.get("is_ready", False))
+
+    @staticmethod
+    def is_vscode_ready(core) -> bool:
+        return IDESettingsHandler.is_ide_ready("vscode", core)
+
+    @staticmethod
+    def is_cursor_ready(core) -> bool:
+        return IDESettingsHandler.is_ide_ready("cursor", core)
 
     @classmethod
     def get_ide_icon(cls, ide_type: str) -> QIcon:
-        """
-        Dynamicky načíta a vráti správnu SVG ikonu zo zložky tém.
-        Zabezpečuje, že Qt neostane zaseknuté po interakcii (kliknutí).
-        """
+        """Dynamicky načíta a vráti správnu SVG ikonu zo zložky tém."""
         if ide_type == "cursor":
             icon_path = os.path.join(Paths.get_themes_dir(), "icon", "cursor", "cursor_icon.svg")
         else:
@@ -87,7 +106,7 @@ class IDESettingsHandler:
     def apply_ide_button_state(cls, button_widget, core):
         """
         Aplikuje stav a správnu ikonu na tlačidlo:
-        1. Explicitne priradí QIcon, čím prebije nacachovaný stav po kliknutí myšou.
+        1. Explicitne priradí QIcon (zabráni zaseknutiu Qt cache po kliknutí).
         2. Nastaví dynamickú vlastnosť 'ide_type' pre CSS/QSS pravidlá.
         3. Preleští štýl a vynúti okamžité prekreslenie widgetu cez update().
         """
@@ -98,7 +117,7 @@ class IDESettingsHandler:
         is_ready = cls.is_active_ide_ready(core)
         tooltip = cls.get_active_ide_tooltip(core)
 
-        # 1. Priame nastavenie ikony odstraňuje zaseknutie Qt cache
+        # 1. Nastavenie ikony
         ide_icon = cls.get_ide_icon(active_ide)
         if not ide_icon.isNull():
             button_widget.setIcon(ide_icon)
@@ -120,7 +139,7 @@ class IDESettingsHandler:
     @classmethod
     def notify_ide_state(cls, core, force: bool = False):
         """
-        Zostaví aktuálny stav a vystrelí signál pre všetky počúvajúce GUI okná.
+        Zostaví aktuálny stav a vystrelí signál so slovníkom (dict) pre všetky počúvajúce GUI okná.
         """
         active_ide = getattr(core, "active_ide", "vscode")
         is_ready = cls.is_active_ide_ready(core)
@@ -139,37 +158,18 @@ class IDESettingsHandler:
         cls._signals.ide_state_changed.emit(payload)
 
     # =========================================================================
-    # --- METÓDY PRE OVERENIE DOSTUPNOSTI A VÝBER EDITORA ---
+    # --- OVLÁDANIE ROLETKY (COMBOBOX) A VÝBER EDITORA ---
     # =========================================================================
-    @staticmethod
-    def is_vscode_ready(core) -> bool:
-        """Overí, či je VS Code dostupný buď ako prenosný z konfigurácie, alebo v systéme."""
-        portable_path = getattr(core, "portable_vscode_path", "")
-        if portable_path and os.path.exists(portable_path):
-            return True
-        return IDEDetector.is_vscode_available()
-
-    @staticmethod
-    def is_cursor_ready(core) -> bool:
-        """Overí, či je Cursor AI dostupný buď ako prenosný z konfigurácie, alebo v systéme."""
-        portable_path = getattr(core, "portable_cursor_path", "")
-        if portable_path and os.path.exists(portable_path):
-            return True
-        return IDEDetector.is_cursor_available()
-
     @staticmethod
     def populate_combo(combo_widget, core):
         """
-        Dynamicky naplní ComboBox dostupnými editormi a nastaví aktuálne zvolenú hodnotu.
+        Dynamicky naplní ComboBox dostupnými editormi na základe stavu z IDEPaths.
         """
         if not combo_widget:
             return
 
         combo_widget.blockSignals(True)
         combo_widget.clear()
-
-        # Vynútená čerstvá detekcia stavov
-        IDEDetector.detect_all()
 
         has_vscode = IDESettingsHandler.is_vscode_ready(core)
         has_cursor = IDESettingsHandler.is_cursor_ready(core)
@@ -193,7 +193,6 @@ class IDESettingsHandler:
             combo_widget.setEnabled(True)
             current_active = getattr(core, "active_ide", "vscode")
 
-            # Nastavenie aktívneho indexu podľa core konfigurácie
             idx = combo_widget.findData(current_active)
             if idx != -1:
                 combo_widget.setCurrentIndex(idx)
@@ -208,9 +207,7 @@ class IDESettingsHandler:
 
     @staticmethod
     def handle_selection_change(combo_widget, core, config_changed_signal=None):
-        """
-        Spracuje zmenu používateľa v ComboBoxe a uloží nový aktívny editor.
-        """
+        """Spracuje zmenu používateľa v ComboBoxe a uloží nový aktívny editor."""
         if not combo_widget:
             return
 
@@ -219,7 +216,7 @@ class IDESettingsHandler:
             core.active_ide = selected_ide
             core.save_config()
 
-            # Vystrelenie signálu pre zmenu stavu s vynútením (force=True)
+            # Vystrelenie signálu pre zmenu stavu
             IDESettingsHandler.notify_ide_state(core, force=True)
 
             if config_changed_signal:
@@ -229,15 +226,15 @@ class IDESettingsHandler:
     def browse_portable_path(parent_window, core, ide_type: str, line_edit, combo_widget=None, config_changed_signal=None):
         """
         Otvorí dialóg na výber prenosného priečinka pre VS Code alebo Cursor.
-        Overí prítomnosť spustiteľného súboru, zapíše do core a osvieži UI.
+        Overí prítomnosť binárky cez IDEPaths (čisto pre aktuálny OS z OSDetector), zapíše do core a osvieži UI.
         """
-        if ide_type == "vscode":
+        ide_key = "cursor" if str(ide_type).lower().endswith("cursor") else "vscode"
+
+        if ide_key == "vscode":
             title = LanguageBridge.translate("dialog_select_portable_vscode", "Vyberte priečinok s prenosným VS Code")
-            expected_files = ["code.cmd", "code.exe", "Code.exe"]
             target_attr = "portable_vscode_path"
         else:
             title = LanguageBridge.translate("dialog_select_portable_cursor", "Vyberte priečinok s prenosným Cursor AI")
-            expected_files = ["cursor.cmd", "cursor.exe", "Cursor.exe"]
             target_attr = "portable_cursor_path"
 
         current_path = getattr(core, target_attr, "")
@@ -249,29 +246,18 @@ class IDESettingsHandler:
 
         norm_path = os.path.normpath(selected_dir)
 
-        # Overenie integrity vybraného priečinka
-        found_executable = False
-        for root, _, files in os.walk(norm_path):
-            rel = os.path.relpath(root, norm_path)
-            if rel not in [".", "bin", "resources\\app\\bin", "resources/app/bin"]:
-                continue
-
-            for ef in expected_files:
-                if any(f.lower() == ef.lower() for f in files):
-                    found_executable = True
-                    break
-            if found_executable:
-                break
+        # ČISTÉ OVERENIE CEZ IDEPaths (BEZ DUPLICITNÉHO os.walk A BEZ HARDCODED WINDOWS PRÍPON):
+        candidates = IDEPaths._get_candidates(ide_key, OSDetector.get_type())
+        found_executable = IDEPaths.find_executable_in_dir(norm_path, candidates)
 
         if not found_executable:
-            # --- ZOBRAZENIE CEZ DIALOG BRIDGE ---
             DialogBridge.warning(
                 parent_window,
                 LanguageBridge.translate("title_warning", "Upozornenie"),
                 LanguageBridge.translate(
                     "msg_portable_ide_not_found",
                     "Vo vybranom priečinku sa nenašiel spustiteľný súbor pre {0}.\n\nCesta bola napriek tomu uložená."
-                ).format(ide_type.upper())
+                ).format(ide_key.upper())
             )
 
         setattr(core, target_attr, norm_path)

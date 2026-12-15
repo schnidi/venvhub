@@ -6,10 +6,12 @@ aplikácie, vrátane chýb v hlavnom vlákne, vedľajších vláknach a natívny
 
 import os
 import sys
+import atexit
 import threading
 import traceback
 from datetime import datetime
 from core._path import Paths
+
 
 class CrashLogger:
     """
@@ -17,11 +19,8 @@ class CrashLogger:
     Nahrádza systémové handlery a faulthandler pre bezpečný zápis do súborov.
     """
 
-    # Nízkoúrovňový OS súborový deskriptor (int) bez Python buffera.
-    # Faulthandler pri natívnom páde (segfault/access violation) zapisuje
-    # priamo cez OS syscall z C signal handlera, mimo Python interpretera,
-    # takže je bezpečnejšie odovzdať mu surový fd namiesto Python file objektu.
     _fatal_fd = None
+    _fatal_log_path = None
 
     @staticmethod
     def _write_crash_to_file(exc_type, exc_value, exc_traceback, thread_name="MainThread"):
@@ -53,18 +52,31 @@ class CrashLogger:
             print(f"NEPODARILO SA ZAPÍSAŤ CRASH LOG: {e}")
             print(crash_msg)
 
+    @classmethod
+    def log_current_exception(cls, thread_name="MainThread"):
+        """
+        Explicitne zapíše aktuálne prebiehajúcu výnimku (z bloku except)
+        do denného crash_YYYY-MM-DD.log súboru.
+        """
+        exc_type, exc_value, exc_tb = sys.exc_info()
+        if exc_type is not None:
+            cls._write_crash_to_file(exc_type, exc_value, exc_tb, thread_name=thread_name)
+
     @staticmethod
     def handle_main_exception(exc_type, exc_value, exc_traceback):
         """
-        Záchytný bod pre tvrdé pády A AJ sys.exit() volania v hlavnom vlákne.
+        Záchytný bod pre tvrdé pády A AJ chybové sys.exit() volania v hlavnom vlákne.
         """
         if issubclass(exc_type, KeyboardInterrupt):
             sys.__excepthook__(exc_type, exc_value, exc_traceback)
             return
 
-        # Ak niekto zavolá sys.exit(), zapíšeme, kto a kde ho zavolal,
-        # ale nezahlcujeme crash log falošnými poplachmi ako "kritický pád"
         if issubclass(exc_type, SystemExit):
+            exit_code = getattr(exc_value, 'code', 0)
+            if exit_code in (0, None):
+                sys.__excepthook__(exc_type, exc_value, exc_traceback)
+                return
+
             error_dir = Paths.get_errors_dir()
             date_str = datetime.now().strftime("%Y-%m-%d")
             time_str = datetime.now().strftime("%H:%M:%S")
@@ -73,9 +85,8 @@ class CrashLogger:
             tb_lines = traceback.format_exception(exc_type, exc_value, exc_traceback)
             tb_text = "".join(tb_lines)
 
-            exit_code = getattr(exc_value, 'code', 0)
             msg = (
-                f"\n[{time_str}] VYVOLANÉ UKONČENIE APLIKÁCIE (sys.exit(kód={exit_code}))\n"
+                f"\n[{time_str}] CHYBOVÉ UKONČENIE APLIKÁCIE (sys.exit(kód={exit_code}))\n"
                 f"Miesto volania na riadku:\n{tb_text}\n"
             )
             try:
@@ -98,11 +109,33 @@ class CrashLogger:
         CrashLogger._write_crash_to_file(args.exc_type, args.exc_value, args.exc_traceback, thread_name=args.thread.name)
 
     @classmethod
+    def _cleanup_fatal_log(cls):
+        """Pri normálnom ukončení zatvorí faulthandler a zmaže prázdny fatal_c_crashes.log."""
+        try:
+            import faulthandler
+            if faulthandler.is_enabled():
+                faulthandler.disable()
+        except Exception:
+            pass
+
+        if cls._fatal_fd is not None:
+            try:
+                os.close(cls._fatal_fd)
+            except Exception:
+                pass
+            cls._fatal_fd = None
+
+        if cls._fatal_log_path and os.path.exists(cls._fatal_log_path):
+            try:
+                if os.path.getsize(cls._fatal_log_path) == 0:
+                    os.remove(cls._fatal_log_path)
+            except Exception:
+                pass
+
+    @classmethod
     def setup(cls):
         """
-        Aktivuje globálne odchytávanie prepísaním systémových hookov.
-        Zároveň aktivuje faulthandler cez priamy OS deskriptor pre
-        zaručený zápis pri natívnych C/C++ pádoch (segfault, access violation).
+        Aktivuje globálne odchytávanie prepísaním systémových hookov a faulthandlera.
         """
         sys.excepthook = cls.handle_main_exception
         threading.excepthook = cls.handle_thread_exception
@@ -110,21 +143,14 @@ class CrashLogger:
         import faulthandler
         error_dir = Paths.get_errors_dir()
         fatal_log = os.path.join(error_dir, "fatal_c_crashes.log")
+        cls._fatal_log_path = fatal_log
 
         try:
-            # Otvoríme súbor cez os.open (nízkoúrovňový OS zápis bez buffera)
             cls._fatal_fd = os.open(
                 fatal_log,
                 os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, "O_BINARY", 0)
             )
-
-            # Zapíšeme hlavičku priamo cez OS
-            start_msg = f"\n--- ŠTART APLIKÁCIE: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')} ---\n".encode("utf-8")
-            os.write(cls._fatal_fd, start_msg)
-
-            # Bez all_threads=True pre zamedzenie Double Fault pádov:
-            # prechádzanie stavu všetkých vlákien pri poškodenej pamäti
-            # môže spôsobiť ďalší pád priamo v handleri a stratu logu.
-            faulthandler.enable(file=cls._fatal_fd, all_threads=False)
+            faulthandler.enable(file=cls._fatal_fd, all_threads=True)
+            atexit.register(cls._cleanup_fatal_log)
         except Exception as e:
             print(f"Faulthandler chyba: {e}")

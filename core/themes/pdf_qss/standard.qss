@@ -1,0 +1,140 @@
+/* VenvHub Pro - PDF Audit Standard Stylesheet (themes/pdf_qss/standard.qss) */
+
+body, p, li {
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 9pt;
+    color: #1f2937;
+    background-color: #ffffff;
+}
+
+.report-kicker {
+    font-size: 8.5pt;
+    font-weight: bold;
+    color: #0284c7;
+}
+
+.report-title {
+    font-size: 18pt;
+    font-weight: bold;
+    color: #0f172a;
+}
+
+.report-subtitle {
+    font-size: 9pt;
+    color: #64748b;
+}
+
+.callout-table {
+    background-color: #f0f9ff;
+}
+
+.callout-cell {
+    padding: 7pt 10pt;
+    border-left: 3pt solid #0284c7;
+    color: #0369a1;
+    background-color: #f0f9ff;
+    font-size: 8.5pt;
+}
+
+h2.section-title {
+    font-size: 11.5pt;
+    font-weight: bold;
+    color: #0f172a;
+}
+
+h3.subsection-title {
+    font-size: 9.5pt;
+    font-weight: bold;
+    color: #334155;
+}
+
+.section-note {
+    font-size: 8.5pt;
+    color: #475569;
+}
+
+table.data-table {
+    border: 0.5pt solid #cbd5e1;
+}
+
+table.data-table th {
+    background-color: #0b1a30;
+    color: #ffffff;
+    font-weight: bold;
+    padding: 4.5pt 5pt;
+    font-size: 8pt;
+}
+
+table.data-table td {
+    padding: 4pt 5pt;
+    font-size: 8pt;
+    color: #1f2937;
+}
+
+tr.odd td {
+    background-color: #ffffff;
+}
+
+tr.even td {
+    background-color: #f8fafc;
+}
+
+td.kv-key {
+    font-weight: bold;
+    color: #111827;
+}
+
+.mono {
+    font-family: "Courier New", Consolas, monospace;
+    font-size: 7.5pt;
+}
+
+.muted {
+    color: #4b5563;
+}
+
+.badge-safe {
+    background-color: #dcfce7;
+    color: #166534;
+}
+
+.badge-vulnerable,
+.badge-critical {
+    background-color: #fee2e2;
+    color: #991b1b;
+}
+
+.badge-high {
+    background-color: #ffedd5;
+    color: #9a3412;
+}
+
+.badge-medium {
+    background-color: #fef9c3;
+    color: #854d0e;
+}
+
+.badge-low {
+    background-color: #e0f2fe;
+    color: #075985;
+}
+
+.badge-unknown {
+    background-color: #f1f5f9;
+    color: #334155;
+}
+
+.badge-outdated {
+    background-color: #fef3c7;
+    color: #92400e;
+}
+
+.pdf-footer-table {
+    border-top: 0.6pt solid #cbd5e1;
+}
+
+.pdf-footer-left,
+.pdf-footer-right {
+    font-size: 8pt;
+    color: #6b7280;
+}

@@ -4,6 +4,7 @@
 #----------------------------------------
 
 import os
+import warnings
 from PyQt6.QtWidgets import QDialog, QTableWidgetItem, QHeaderView, QVBoxLayout
 from PyQt6.QtGui import QPixmap, QColor, QIcon
 from PyQt6 import uic
@@ -15,7 +16,7 @@ from windows.pip_package_widget import PipPackageWidget
 from core.logic.button.pip.pip_list_worker import PipListWorker
 from core.logic.button.pip.pip_worker_allupdate import PipWorkerAllUpdate
 from core.logic.sluzby.security.security_worker import SecurityScanWorker
-from core.logic.language_manager import LanguageManager
+from core.logic.sluzby.windows_location import WindowLocation
 from core.core_bridge import CoreBridge
 
 from windows.custom_title_bar import CustomTitleBar
@@ -107,6 +108,7 @@ class PipManagerWindow(QDialog):
 
         # Prvé načítanie dát
         self.refresh_list()
+        WindowLocation.restore_position(self, "pip_manager_window")
 
     def setup_ui(self):
         # 5 stĺpcov: Názov(0), Verzia(1), Najnovšia(2), Bezpečnosť(3), Akcie(4)
@@ -134,6 +136,9 @@ class PipManagerWindow(QDialog):
 
     def retranslate_ui(self):
         """Preloží hlavné okno a dynamicky prispôsobí šírky stĺpcov dĺžke jazyka."""
+        if self._is_closing:
+            return
+
         CoreBridge.translate_window(self)
 
         self.group_package_actions.setTitle("")
@@ -189,7 +194,9 @@ class PipManagerWindow(QDialog):
             sig = getattr(obj, name, None)
             if sig is not None:
                 try:
-                    sig.disconnect()
+                    with warnings.catch_warnings():
+                        warnings.simplefilter("ignore", RuntimeWarning)
+                        sig.disconnect()
                 except (TypeError, RuntimeError):
                     pass
 
@@ -199,7 +206,7 @@ class PipManagerWindow(QDialog):
             return
 
         cls._disconnect_all_signals(worker, signal_names)
-        cls._disconnect_all_signals(thread, ("finished", "started"))
+        cls._disconnect_all_signals(thread, ("finished",))
 
         if not thread.isRunning():
             try:
@@ -232,7 +239,7 @@ class PipManagerWindow(QDialog):
             pass
 
         cls._disconnect_all_signals(worker, signal_names)
-        cls._disconnect_all_signals(thread, ("finished", "started"))
+        cls._disconnect_all_signals(thread, ("finished",))
         if hasattr(thread, "_worker"):
             thread._worker = None
 
@@ -269,9 +276,11 @@ class PipManagerWindow(QDialog):
         self._is_closing = True
         self._pending_refresh = False
 
-        # Odpojenie CustomTitleBar od globálneho signálu zmeny jazyka
+        WindowLocation.save_position(self, "pip_manager_window")
+
         if hasattr(self, "title_bar") and self.title_bar is not None:
-            LanguageManager.disconnect_language_changed(self.title_bar.retranslate_ui)
+            if hasattr(self.title_bar, "cleanup"):
+                self.title_bar.cleanup()
 
         self.safe_stop_thread()
 
@@ -611,7 +620,7 @@ class PipManagerWindow(QDialog):
                     thread.wait()
             except RuntimeError:
                 pass
-            self._disconnect_all_signals(thread, ("finished", "started"))
+            self._disconnect_all_signals(thread, ("finished",))
             if hasattr(thread, "_worker"):
                 thread._worker = None
 

@@ -3,7 +3,7 @@
 # Súbor: windows/venv_tree_window.py
 # Bezrámové grafické okno pre vizualizáciu a interaktívne filtrovanie
 # stromu závislostí virtuálneho prostredia (Venv Tree).
-# Plne lokalizované cez LanguageBridge (dynamický preklad UI, stromu aj detailu).
+# 100 % lokalizované cez LanguageBridge, vzhľad kompletne riadený externým QSS.
 #-------------------------------------------------------------------------------
 
 import os
@@ -16,12 +16,12 @@ from PyQt6.QtWidgets import (
     QTreeWidgetItemIterator
 )
 from PyQt6.QtCore import Qt, pyqtSlot
-from PyQt6.QtGui import QColor, QFont
 
 from core._path import Paths
 from core.logic.sluzby.language_bridge import LanguageBridge
 from core.logic.sluzby.venv.pack_tree import PackageCategory, PackageTreeService, PackageTreeWorker
 from core.logic.sluzby.packages.req_toml import ReqTomlService, TomlExportStatus
+from core.logic.sluzby.windows_location import WindowLocation
 from windows.custom_message_box import CustomMessageBox
 from windows.custom_title_bar import CustomTitleBar
 
@@ -75,46 +75,40 @@ def _get_group_info(node: dict) -> tuple[str, str]:
 
 
 def _format_owner(owner: str) -> str:
-    """Preloží text vlastníka do zvoleného jazyka."""
+    """Preloží text vlastníka do zvoleného jazyka cez LanguageBridge."""
     if not owner or owner == "-":
         return "-"
+    
+    via_word = _tr("tree_owner_via", "cez")
     
     if "Systémový balíček" in owner or "System package" in owner:
         return _tr("tree_owner_system", "Systémový balíček")
     if "Manuálne (explicit)" in owner or "Manual (explicit)" in owner:
-        if "[extra]" in owner and "cez" in owner:
-            parent = owner.split("cez")[-1].replace("[extra]", "").strip()
-            return _tr("tree_owner_extra_explicit", "Manuálne (explicit) cez {parent} [extra]", parent=parent)
+        if "[extra]" in owner and ("cez" in owner or "via" in owner):
+            separator = "cez" if "cez" in owner else "via"
+            parent = owner.split(separator)[-1].replace("[extra]", "").strip()
+            return _tr("tree_owner_extra_explicit", "Manuálne (explicit) {via} {parent} [extra]", via=via_word, parent=parent)
         return _tr("tree_owner_explicit", "Manuálne (explicit)")
     if "requirements.txt" in owner:
-        if "[extra]" in owner and "cez" in owner:
-            parent = owner.split("cez")[-1].replace("[extra]", "").strip()
-            return _tr("tree_owner_extra_reqs", "requirements.txt cez {parent} [extra]", parent=parent)
+        if "[extra]" in owner and ("cez" in owner or "via" in owner):
+            separator = "cez" if "cez" in owner else "via"
+            parent = owner.split(separator)[-1].replace("[extra]", "").strip()
+            return _tr("tree_owner_extra_reqs", "requirements.txt {via} {parent} [extra]", via=via_word, parent=parent)
         return "requirements.txt"
     if "pip -e" in owner:
         return owner
     if "Linker:" in owner:
         if "cez" in owner:
-            return owner.replace("cez", "via") if LanguageBridge.get_current_language().startswith("en") else owner
+            return owner.replace("cez", via_word)
         return owner
     if "Editable:" in owner:
         if "cez" in owner:
-            return owner.replace("cez", "via") if LanguageBridge.get_current_language().startswith("en") else owner
+            return owner.replace("cez", via_word)
         return owner
     return owner
 
 
 class VenvTreeWindow(QDialog):
-
-    CATEGORY_COLORS = {
-        PackageCategory.ALL: "#d4d4d4",
-        PackageCategory.SYSTEM: "#7f8c8d",       # Šedá
-        PackageCategory.PACKAGES: "#2ecc71",     # Zelená (requirements.txt)
-        PackageCategory.EDITABLE: "#e67e22",     # Oranžová (pip -e)
-        PackageCategory.LINKER: "#3498db",       # Modrá (Linker)
-        PackageCategory.ORPHANS: "#e74c3c",      # Červená (Siroty)
-        PackageCategory.EXPLICIT: "#9b59b6",     # Fialová (Manuálne)
-    }
 
     def __init__(self, parent, venv_path: str):
         super().__init__(parent)
@@ -142,6 +136,7 @@ class VenvTreeWindow(QDialog):
         self.main_layout.setSpacing(0)
 
         self.title_bar = CustomTitleBar(self)
+        self.title_bar.setObjectName("tree_title_bar")
         self.title_bar.setFixedHeight(35)
         self.title_bar.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.title_bar.btn_minimize.hide()
@@ -149,6 +144,7 @@ class VenvTreeWindow(QDialog):
         self.main_layout.addWidget(self.title_bar, 0)
 
         self.content_widget = QWidget()
+        self.content_widget.setObjectName("tree_content_widget")
         self.content_widget.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.content_layout = QVBoxLayout(self.content_widget)
         self.content_layout.setContentsMargins(15, 12, 15, 15)
@@ -160,10 +156,12 @@ class VenvTreeWindow(QDialog):
         self.retranslate_ui()
 
         LanguageBridge.connect_language_changed(self.retranslate_ui)
+        WindowLocation.restore_position(self, "venv_tree_window")
         self.load_tree_data()
 
     def closeEvent(self, event):
         LanguageBridge.disconnect_language_changed(self.retranslate_ui)
+        WindowLocation.save_position(self, "venv_tree_window")
         super().closeEvent(event)
 
     def _build_ui(self):
@@ -174,12 +172,19 @@ class VenvTreeWindow(QDialog):
         self.btn_group.setExclusive(True)
 
         self.btn_cat_all = QPushButton()
+        self.btn_cat_all.setObjectName("btn_cat_all")
         self.btn_cat_pkgs = QPushButton()
+        self.btn_cat_pkgs.setObjectName("btn_cat_pkgs")
         self.btn_cat_explicit = QPushButton()
+        self.btn_cat_explicit.setObjectName("btn_cat_explicit")
         self.btn_cat_pipe = QPushButton()
+        self.btn_cat_pipe.setObjectName("btn_cat_pipe")
         self.btn_cat_linker = QPushButton()
+        self.btn_cat_linker.setObjectName("btn_cat_linker")
         self.btn_cat_sys = QPushButton()
+        self.btn_cat_sys.setObjectName("btn_cat_sys")
         self.btn_cat_orphans = QPushButton()
+        self.btn_cat_orphans.setObjectName("btn_cat_orphans")
 
         buttons = [
             (self.btn_cat_all, PackageCategory.ALL),
@@ -195,25 +200,6 @@ class VenvTreeWindow(QDialog):
             btn.setCheckable(True)
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
             btn.setProperty("category_code", int(cat))
-            btn.setStyleSheet("""
-                QPushButton {
-                    padding: 5px 11px;
-                    border: 1px solid #3c3c3c;
-                    border-radius: 3px;
-                    background-color: #252526;
-                    color: #d4d4d4;
-                    font-size: 12px;
-                }
-                QPushButton:checked {
-                    background-color: #0e639c;
-                    color: #ffffff;
-                    border: 1px solid #1177bb;
-                    font-weight: bold;
-                }
-                QPushButton:hover:!checked {
-                    background-color: #333333;
-                }
-            """)
             self.btn_group.addButton(btn, int(cat))
             top_bar.addWidget(btn)
 
@@ -221,10 +207,12 @@ class VenvTreeWindow(QDialog):
         top_bar.addStretch()
 
         self.btn_refresh = QPushButton()
+        self.btn_refresh.setObjectName("btn_tree_refresh")
         self.btn_refresh.setCursor(Qt.CursorShape.PointingHandCursor)
         top_bar.addWidget(self.btn_refresh)
 
         self.btn_export_toml = QPushButton()
+        self.btn_export_toml.setObjectName("btn_tree_export_toml")
         self.btn_export_toml.setCursor(Qt.CursorShape.PointingHandCursor)
         top_bar.addWidget(self.btn_export_toml)
 
@@ -234,25 +222,28 @@ class VenvTreeWindow(QDialog):
         search_bar.setSpacing(8)
 
         self.lbl_quick = QLabel()
-        self.lbl_quick.setStyleSheet("color: #888888; font-size: 12px;")
+        self.lbl_quick.setObjectName("lbl_tree_quick")
         search_bar.addWidget(self.lbl_quick)
 
         self.combo_packages = QComboBox()
+        self.combo_packages.setObjectName("combo_tree_packages")
         self.combo_packages.setMinimumWidth(280)
-        self.combo_packages.setStyleSheet("padding: 4px; font-size: 12px;")
         search_bar.addWidget(self.combo_packages)
 
         self.lbl_filter = QLabel()
-        self.lbl_filter.setStyleSheet("color: #888888; font-size: 12px; margin-left: 10px;")
+        self.lbl_filter.setObjectName("lbl_tree_filter")
         search_bar.addWidget(self.lbl_filter)
 
         self.edit_search = QLineEdit()
+        self.edit_search.setObjectName("edit_tree_search")
         self.edit_search.setClearButtonEnabled(True)
-        self.edit_search.setStyleSheet("padding: 4px; font-size: 12px;")
         search_bar.addWidget(self.edit_search)
 
         self.btn_expand_all = QPushButton()
+        self.btn_expand_all.setObjectName("btn_tree_expand")
         self.btn_collapse_all = QPushButton()
+        self.btn_collapse_all.setObjectName("btn_tree_collapse")
+
         for b in (self.btn_expand_all, self.btn_collapse_all):
             b.setCursor(Qt.CursorShape.PointingHandCursor)
             search_bar.addWidget(b)
@@ -260,46 +251,27 @@ class VenvTreeWindow(QDialog):
         self.content_layout.addLayout(search_bar)
 
         splitter = QSplitter(Qt.Orientation.Horizontal)
+        splitter.setObjectName("splitter_tree_main")
         splitter.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
 
         self.tree_widget = QTreeWidget()
+        self.tree_widget.setObjectName("tree_venv_dependencies")
         self.tree_widget.setAlternatingRowColors(True)
-        self.tree_widget.setStyleSheet("""
-            QTreeWidget {
-                background-color: #1e1e1e;
-                color: #d4d4d4;
-                border: 1px solid #333333;
-                font-size: 12px;
-            }
-            QTreeWidget::item {
-                padding: 4px 0;
-            }
-            QTreeWidget::item:selected {
-                background-color: #04395e;
-                color: #ffffff;
-            }
-        """)
         splitter.addWidget(self.tree_widget)
 
         self.detail_panel = QWidget()
+        self.detail_panel.setObjectName("panel_tree_detail")
         detail_layout = QVBoxLayout(self.detail_panel)
         detail_layout.setContentsMargins(10, 0, 0, 0)
         detail_layout.setSpacing(6)
 
         self.lbl_detail_title = QLabel()
-        self.lbl_detail_title.setStyleSheet("font-weight: bold; font-size: 13px; color: #007acc;")
+        self.lbl_detail_title.setObjectName("lbl_tree_detail_title")
         detail_layout.addWidget(self.lbl_detail_title)
 
         self.txt_detail = QTextEdit()
+        self.txt_detail.setObjectName("txt_tree_detail")
         self.txt_detail.setReadOnly(True)
-        self.txt_detail.setStyleSheet("""
-            background-color: #1e1e1e;
-            color: #cccccc;
-            border: 1px solid #333333;
-            font-size: 12px;
-            line-height: 1.4;
-            padding: 8px;
-        """)
         detail_layout.addWidget(self.txt_detail)
 
         self.detail_panel.setMinimumWidth(300)
@@ -311,7 +283,7 @@ class VenvTreeWindow(QDialog):
         self.content_layout.addWidget(splitter, 1)
 
         self.lbl_status = QLabel()
-        self.lbl_status.setStyleSheet("color: #888888; font-size: 11px;")
+        self.lbl_status.setObjectName("lbl_tree_status")
         self.content_layout.addWidget(self.lbl_status, 0)
 
     def _connect_signals(self):
@@ -489,25 +461,19 @@ class VenvTreeWindow(QDialog):
             group_name, _ = _get_group_info(node)
             title_text = f"📁 {group_name}"
             type_label = _tr("tree_type_section", "Sekcia")
-            color_hex = "#ffffff"
         elif node_type == "linker_module":
             title_text = f"🧩 {name}"
             type_label = _tr("tree_type_linker", "Linker Modul")
-            color_hex = "#3498db"
         elif node_type == "editable_project":
             title_text = f"🛠️ {name} (v{version})" if version else f"🛠️ {name}"
             type_label = "pip -e"
-            color_hex = "#e67e22"
         elif is_extra:
-            # Presné zobrazenie extra dieťaťa: ➕ PySocks (v1.7.1) [extra: socks pre requests]
-            tag_info = f"{extra_tag} pre {extra_parent}" if extra_tag else extra_parent
+            tag_info = _tr("tree_tag_for_parent", "{tag} pre {parent}", tag=extra_tag, parent=extra_parent) if extra_tag else extra_parent
             title_text = f"➕ {name} (v{version}) [extra: {tag_info}]"
             type_label = _tr("tree_type_extra", "Viazané Extra")
-            color_hex = "#f39c12"
         else:
             title_text = f"📦 {name} (v{version})" if version else f"📦 {name}"
             type_label = _tr("tree_type_package", "Balíček")
-            color_hex = "#2ecc71"
 
         if circular:
             title_text += f" 🔄 {_tr('tree_badge_cycle', '[cyklus]')}"
@@ -527,14 +493,10 @@ class VenvTreeWindow(QDialog):
             is_exp = node.get("is_explicit") or flat_info.get("is_explicit", False)
             is_edit = (node_type == "editable_project") or flat_info.get("is_editable", False)
             
-            # Zaškrtnuté sú všetky vlastnené balíčky projektu (nie samotné viazané extra deti)
             is_checked = (is_req or is_exp or is_edit) and not is_extra
             item.setCheckState(0, Qt.CheckState.Checked if is_checked else Qt.CheckState.Unchecked)
 
         item.setData(0, Qt.ItemDataRole.UserRole, node)
-        item.setForeground(1, QColor(color_hex))
-        if circular:
-            item.setForeground(0, QColor("#e67e22"))
 
         for child_data in node.get("dependencies", []):
             child_item = self._create_tree_item(child_data)
@@ -560,10 +522,10 @@ class VenvTreeWindow(QDialog):
         if node_type == "group":
             group_name, group_summary = _get_group_info(node)
             html = f"""
-            <h3 style="color: #ffffff; margin-bottom: 4px;">📁 {group_name}</h3>
-            <p style="color: #aaaaaa;">{group_summary}</p>
-            <hr style="border: 0; border-top: 1px solid #333333;">
-            <p><b>{_tr('tree_detail_items_count', 'Počet položiek v tejto sekcii:')}</b> <span style="color: #3498db; font-weight: bold;">{len(node.get('dependencies', []))}</span></p>
+            <h3>📁 {group_name}</h3>
+            <p>{group_summary}</p>
+            <hr>
+            <p><b>{_tr('tree_detail_items_count', 'Počet položiek v tejto sekcii:')}</b> {len(node.get('dependencies', []))}</p>
             """
             self.txt_detail.setHtml(html)
             return
@@ -572,12 +534,11 @@ class VenvTreeWindow(QDialog):
             deps = [d.get("name", "") for d in node.get("dependencies", [])]
             deps_str = ", ".join(deps) if deps else _tr("tree_detail_none", "Žiadne")
             html = f"""
-            <h3 style="color: #3498db; margin-bottom: 2px;">🧩 {node.get('name')}</h3>
-            <p style="color: #888888; font-size: 11px; margin-top: 0;"><b>{_tr('tree_detail_linker_type', 'Lokálny vývojový modul (Linker)')}</b></p>
-            <hr style="border: 0; border-top: 1px solid #333333;">
-            <p><b>{_tr('tree_detail_linker_reqs', 'Vyžadované balíčky modulu:')}</b><br>
-            <span style="color: #2ecc71;">{deps_str}</span></p>
-            <p style="color: #aaaaaa; font-size: 11px;">{_tr('tree_detail_linker_desc', 'Tieto balíčky sú chránené pred odinštalovaním (autoremove), kým je modul v Linkeri pripojený.')}</p>
+            <h3>🧩 {node.get('name')}</h3>
+            <p><b>{_tr('tree_detail_linker_type', 'Lokálny vývojový modul (Linker)')}</b></p>
+            <hr>
+            <p><b>{_tr('tree_detail_linker_reqs', 'Vyžadované balíčky modulu:')}</b><br>{deps_str}</p>
+            <p>{_tr('tree_detail_linker_desc', 'Tieto balíčky sú chránené pred odinštalovaním (autoremove), kým je modul v Linkeri pripojený.')}</p>
             """
             self.txt_detail.setHtml(html)
             return
@@ -586,18 +547,17 @@ class VenvTreeWindow(QDialog):
             deps = [d.get("name", "") for d in node.get("dependencies", [])]
             deps_str = ", ".join(deps) if deps else _tr("tree_detail_none", "Žiadne")
             html = f"""
-            <h3 style="color: #e67e22; margin-bottom: 2px;">🛠️ {node.get('name')}</h3>
-            <p style="color: #888888; font-size: 11px; margin-top: 0;">{_tr('tree_detail_installed_ver', 'Verzia:')} <b>{node.get('version', 'pip -e')}</b></p>
+            <h3>🛠️ {node.get('name')}</h3>
+            <p>{_tr('tree_detail_installed_ver', 'Verzia:')} <b>{node.get('version', 'pip -e')}</b></p>
             <p><b>{_tr('tree_detail_path', 'Cesta na disku:')}</b><br>
-            <span style="color: #dcdcdc; font-family: monospace; font-size: 11px;">{node.get('path', '-')}</span></p>
-            <hr style="border: 0; border-top: 1px solid #333333;">
-            <p><b>{_tr('tree_detail_direct_deps', 'Priame závislosti projektu:')}</b><br>
-            <span style="color: #3498db;">{deps_str}</span></p>
+            <code>{node.get('path', '-')}</code></p>
+            <hr>
+            <p><b>{_tr('tree_detail_direct_deps', 'Priame závislosti projektu:')}</b><br>{deps_str}</p>
             """
             self.txt_detail.setHtml(html)
             return
 
-        # --- D. Balíček (Štandardný alebo Viazané Extra) ---
+        # --- Balíček (Štandardný alebo Viazané Extra) ---
         raw_name = flat_info.get("name", node.get("name", norm_name))
         display_name = flat_info.get("display_name", raw_name)
         version = flat_info.get("version", node.get("version", _tr("tree_detail_unknown", "neznáma")))
@@ -609,17 +569,18 @@ class VenvTreeWindow(QDialog):
         extra_parent = node.get("extra_parent") or flat_info.get("extra_parent", "")
         extra_tag = node.get("extra_tag") or flat_info.get("extra_tag", "extra")
 
+        origin = flat_info.get("origin") or node.get("origin", "")
+
         owners = flat_info.get("owners", node.get("owners", []))
         owners_html = ""
         if owners:
-            owners_html = "<ul style='margin-top: 4px; padding-left: 20px;'>"
+            owners_html = "<ul>"
             for ow in owners:
                 localized_owner = _format_owner(ow)
-                color = "#2ecc71" if "requirements" in ow.lower() else "#3498db" if "linker" in ow.lower() else "#e67e22" if "editable" in ow.lower() else "#9b59b6"
-                owners_html += f"<li><span style='color: {color}; font-weight: bold;'>{localized_owner}</span></li>"
+                owners_html += f"<li><b>{localized_owner}</b></li>"
             owners_html += "</ul>"
         else:
-            owners_html = f"<span style='color: #e74c3c;'>{_tr('tree_detail_no_direct_owner', 'Žiadny priamy vlastník (tranzitívna podzávislosť)')}</span>"
+            owners_html = f"<p><i>{_tr('tree_detail_no_direct_owner', 'Žiadny priamy vlastník (tranzitívna podzávislosť)')}</i></p>"
 
         parents = flat_info.get("parents", node.get("parents", []))
         parents_str = ", ".join(parents) if parents else _tr("tree_detail_no_parents", "Žiadny balíček ho priamo nevyžaduje")
@@ -630,49 +591,47 @@ class VenvTreeWindow(QDialog):
         extras_bound = flat_info.get("extras_bound", [])
         extras_tags = flat_info.get("extras_tags", [])
 
-        # Správne dynamické záhlavie a popis podľa toho, či je to Extra dieťa alebo rodič
+        if origin:
+            origin_line = f"<p>🌐 <b>{_tr('tree_detail_origin', 'Pôvod:')}</b> {origin}</p>"
+        else:
+            origin_line = f"<p>🌐 <b>{_tr('tree_detail_origin', 'Pôvod:')}</b> PyPI</p>"
+
         if is_extra:
-            title_header = f'<h3 style="color: #f39c12; margin-bottom: 2px;">➕ {raw_name} (Viazané Extra)</h3>'
-            extra_status_block = f"""
-            <p style='color: #f39c12; font-weight: bold; background-color: #2b2210; padding: 6px; border-left: 3px solid #f39c12;'>
-                🔗 Viazané extra [{extra_tag}] vyžiadané rodičom: <span style="color: #ffffff;">{extra_parent}</span>
-            </p>
-            """
+            title_header = f"<h3>➕ {raw_name} ({_tr('tree_type_extra', 'Viazané Extra')})</h3>"
+            extra_status_lbl = _tr("tree_detail_bound_extra_desc", "🔗 Viazané extra [{tag}] vyžiadané rodičom:", tag=extra_tag)
+            extra_status_block = f"<p><b>{extra_status_lbl}</b> {extra_parent}</p>"
             extras_section = ""
         else:
-            title_header = f'<h3 style="color: #ffffff; margin-bottom: 2px;">📦 {display_name}</h3>'
+            title_header = f"<h3>📦 {display_name}</h3>"
             extra_status_block = ""
             if extras_bound:
                 tags_str = f"[{', '.join(extras_tags)}]" if extras_tags else ""
                 kids_str = ", ".join(extras_bound)
-                extras_section = f"""
-                <p><b>➕ Naviazané Extras {tags_str} ({len(extras_bound)}):</b><br>
-                <span style="color: #f39c12; font-weight: bold;">{kids_str}</span></p>
-                <hr style="border: 0; border-top: 1px solid #333333;">
-                """
+                extras_lbl = _tr("tree_detail_bound_extras_title", "➕ Naviazané Extras {tags} ({count}):", tags=tags_str, count=len(extras_bound))
+                extras_section = f"<p><b>{extras_lbl}</b><br>{kids_str}</p><hr>"
             else:
-                extras_section = f"""
-                <p><b>➕ Naviazané Extras:</b> <span style="color: #888888;">Žiadne</span></p>
-                <hr style="border: 0; border-top: 1px solid #333333;">
-                """
+                extras_none_lbl = _tr("tree_detail_bound_extras", "➕ Naviazané Extras:")
+                extras_section = f"<p><b>{extras_none_lbl}</b> {_tr('tree_detail_none', 'Žiadne')}</p><hr>"
 
         html = f"""
         {title_header}
-        <p style="color: #888888; font-size: 11px; margin-top: 0;">{_tr('tree_detail_installed_ver', 'Nainštalovaná verzia:')} <b>v{version}</b></p>
+        <p>{_tr('tree_detail_installed_ver', 'Nainštalovaná verzia:')} <b>v{version}</b></p>
         
         {extra_status_block}
+        {origin_line}
 
-        <hr style="border: 0; border-top: 1px solid #333333;">
+        <hr>
         
-        <p><b>{_tr('tree_detail_who_keeps', '🛡️ Kto ho drží nažive (Vlastníci):')}</b>{owners_html}</p>
+        <p><b>{_tr('tree_detail_who_keeps', '🛡️ Kto ho drží nažive (Vlastníci):')}</b></p>
+        {owners_html}
         
         <p><b>{_tr('tree_detail_who_requires', '📥 Kto ho vyžaduje v kóde (Rodičia):')}</b><br>
-        <span style="color: #3498db;">{parents_str}</span></p>
+        {parents_str}</p>
 
-        <hr style="border: 0; border-top: 1px solid #333333;">
+        <hr>
 
         <p><b>{_tr('tree_detail_what_requires', '📤 Tento balíček vyžaduje ({count}):', count=len(requires))}</b><br>
-        <span style="color: #2ecc71;">{requires_str}</span></p>
+        {requires_str}</p>
 
         {extras_section}
 
@@ -682,8 +641,8 @@ class VenvTreeWindow(QDialog):
 
         if homepage:
             html += f"""
-            <hr style="border: 0; border-top: 1px solid #333333;">
-            <p><b>{_tr('tree_detail_web', 'Web:')}</b> <a style="color: #007acc;" href="{homepage}">{homepage}</a></p>
+            <hr>
+            <p><b>{_tr('tree_detail_web', 'Web:')}</b> <a href="{homepage}">{homepage}</a></p>
             """
 
         self.txt_detail.setHtml(html)
@@ -691,12 +650,10 @@ class VenvTreeWindow(QDialog):
     def on_export_toml_clicked(self):
         """
         Zozbiera označené balíčky z checkboxov v strome a vygeneruje pyproject.toml.
-        Ak používateľ neoznačil žiadny balíček, vyexportujú sa všetky primárne závislosti.
         """
         if not self.master_data:
             return
 
-        # 1. Zozbierame označené balíčky z checkboxov (package aj editable_project)
         checked_pkgs = []
         it = QTreeWidgetItemIterator(self.tree_widget)
         while it.value():
@@ -711,7 +668,6 @@ class VenvTreeWindow(QDialog):
 
         selected_to_export = checked_pkgs if checked_pkgs else None
 
-        # 2. Určíme cestu k projektu pre pyproject.toml
         project_path = ""
         project_name = "my-project"
         if self.core and hasattr(self.core, 'projects_root') and getattr(self.core, 'active_project', ''):
@@ -722,7 +678,6 @@ class VenvTreeWindow(QDialog):
 
         target_toml = os.path.join(project_path, "pyproject.toml")
 
-        # 3. Spustíme export cez ReqTomlService s master_data
         status, result_path_or_err, count = ReqTomlService.export_to_toml(
             venv_path=self.venv_path,
             target_file_path=target_toml,
@@ -733,7 +688,6 @@ class VenvTreeWindow(QDialog):
             log_callback=lambda msg: self.lbl_status.setText(msg)
         )
 
-        # 4. Hlásenie pre používateľa cez CustomMessageBox
         if status == TomlExportStatus.SUCCESS:
             t_title = _tr("toml_export_success_title", "TOML Export úspešný")
             t_msg = _tr(

@@ -109,7 +109,16 @@
             <h3>Vetva B: Kompilácia s PySide6</h3>
             <p>Z pohľadu kódu je všade napísané <code>PyQt6</code>. PyInstaller si PySide6 nevšimne. Musíme mu to prikázať natvrdo v záložke <strong>3. Importy</strong>:</p>
             <ul>
-                <li><strong>Skryté Importy:</strong> Pridajte postupne: <code>PySide6</code>, <code>PySide6.QtCore</code>, <code>PySide6.QtGui</code>, <code>PySide6.QtWidgets</code>, <code>PySide6.QtNetwork</code>, <code>PySide6.QtUiTools</code>.</li>
+                <li><strong>Skryté Importy:</strong> Pridajte postupne: <code>PySide6</code>, <code>PySide6.QtCore</code>, <code>PySide6.QtGui</code>, <code>PySide6.QtWidgets</code>, <code>PySide6.QtNetwork</code>, <code>PySide6.QtUiTools</code>, <code>core.logic.sluzby.security.providers.osv.osv_provider.</code><code>core.logic.sluzby.security.providers</code>
+<code>core.logic.sluzby.security.providers.osv</code>
+<code>core.logic.sluzby.security.providers.osv.osv_provider</code>
+<code>core.logic.sluzby.security.providers.osv.osv_client</code>
+<code>core.logic.sluzby.security.providers.osv.osv_models</code>
+<code>core.logic.sluzby.security.providers.osv.osv_commands</code>
+<code>core.logic.sluzby.security.providers.osv.osv_enum</code>
+<code>core.logic.sluzby.security.providers.osv.osv_offline_client</code>
+<code>concurrent.futures</code>
+<code>concurrent.futures.thread</code></li>
                 <li><strong>Vylúčiť Moduly:</strong> Pridajte <code>PyQt6</code> (aby sa zbytočne nenabalil balast, ak tam po ňom ostali stopy).</li>
             </ul>
             <p>Po spustení výsledného <code>.exe</code> sa náš "Most" aktivuje a bez problémov spojí zdrojový kód s pribaleným PySide6.</p>

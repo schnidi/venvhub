@@ -27,7 +27,7 @@ class AptLogic:
     je súbor 'venvhub_apt_state.json' uložený priamo v 'site-packages' daného venvu.
     Deklaratívnou modlou projektu je súbor 'requirements.txt'.
 
-    MODEL EVIDENCIE (4 zdroje vlastníctva + 3 vrstvy mäkkých väzieb = 6 kľúčov v JSON,
+    MODEL EVIDENCIE (4 zdroje vlastníctva + 3 vrstvy mäkkých väzieb + pôvod mimo PyPI,
     navyše 'system_packages' = snímka základu venvu, ktorý sa nikdy nemaže):
       1. explicit:
          - Balíčky, ktoré si používateľ nainštaloval manuálne (napr. cez GUI alebo priamo 'pip install pkg').
@@ -47,6 +47,10 @@ class AptLogic:
          - Balíčky nainštalované v editovateľnom režime (-e / --editable) zo súboru požiadaviek.
          - Štruktúra: { "názov_balíčka": { "path": "cesta", "packages": [...], "extras_bound": { "rodič": [...] } } }.
          - Zabezpečuje presný diff a evidenciu závislostí a extras patriacich editovateľnému projektu.
+      7. package_origins (EXTERNÝ PÔVOD MIMO PyPI):
+         - Evidencia zdrojových adries pre balíčky nainštalované z Gitu, URL alebo archívov (cez direct_url.json).
+         - Štruktúra: { "názov_balíčka": "git+https://...#subdirectory=..." }.
+         - Editovateľné (-e) balíčky sa sem nezapisujú, nakoľko ich autoritou je 'editable_packages_bound'.
 
     PRAVIDLO VLASTNÍCTVA:
     Balíček na disku existuje fyzicky iba raz, ale môže mať viacero vlastníkov (referencií).
@@ -188,6 +192,7 @@ class AptLogic:
 
     @staticmethod
     def _load_state_data(venv_path: str) -> dict:
+        """Načíta a zvaliduje stavový JSON súbor daného venvu so spätnou kompatibilitou."""
         state_file = AptLogic._get_state_file(venv_path)
         venv_name = os.path.basename(os.path.normpath(venv_path))
 
@@ -205,10 +210,12 @@ class AptLogic:
         if not AptLogic._REQUIRED_STATE_KEYS.issubset(data.keys()) or data.get("system_packages") is None:
             raise RuntimeError(AptState.CORRUPT_STATE.format_message(venv=venv_name))
 
+        data.setdefault("package_origins", {})
         return data
 
     @staticmethod
     def _save_state_data(venv_path: str, data: dict) -> bool:
+        """Bezpečne a atómicky uloží stavový JSON súbor daného venvu."""
         state_file = AptLogic._get_state_file(venv_path)
         try:
             ordered_data = {
@@ -218,7 +225,8 @@ class AptLogic:
                 "requirements_cache": data.get("requirements_cache", []),
                 "requirements_extras_bound": data.get("requirements_extras_bound", {}),
                 "linker_packages_bound": data.get("linker_packages_bound", {}),
-                "editable_packages_bound": data.get("editable_packages_bound", {})
+                "editable_packages_bound": data.get("editable_packages_bound", {}),
+                "package_origins": data.get("package_origins", {})
             }
             tmp_file = state_file + ".tmp"
             with open(tmp_file, 'w', encoding='utf-8') as f:
@@ -429,6 +437,11 @@ class AptLogic:
                 data["requirements_cache"].remove(norm_pkg)
                 modified = True
 
+            origins = data.setdefault("package_origins", {})
+            if norm_pkg in origins:
+                del origins[norm_pkg]
+                modified = True
+
             for context in ["explicit_extras_bound", "requirements_extras_bound"]:
                 bounds = data.get(context, {})
                 if norm_pkg in bounds:
@@ -494,6 +507,493 @@ class AptLogic:
                 AptLogic._save_state_data(venv_path, data)
                 
         return list(released_kids)
+
+
+    @staticmethod
+    def install_editable_package(
+        core,
+        venv_path: str,
+        target_path: str,
+        log_callback: Optional[Callable[[str], None]] = None,
+        status_callback: Optional[Callable[[AptStatusEvent], None]] = None
+    ) -> AptStatusEvent:
+        """
+        Centrálna metóda pre inštaláciu editovateľného balíčka (pip -e / uv pip -e),
+        vyhodnotenie PEP-508 markerov, kontrolu 1:1 (pridanie, zmena aj odobratie podbalíčkov)
+        a zápis do venvhub_apt_state.json.
+        """
+        with AptLogic._get_venv_lock(venv_path):
+            try:
+                state_data = AptLogic._load_state_data(venv_path)
+            except RuntimeError:
+                venv_name = os.path.basename(os.path.normpath(venv_path))
+                return AptLogic._emit(
+                    AptState.CORRUPT_STATE,
+                    log_callback=log_callback,
+                    status_callback=status_callback,
+                    progress_pct=100,
+                    venv=venv_name
+                )
+
+            target_norm = os.path.normpath(target_path)
+            has_setup = os.path.exists(os.path.join(target_norm, "setup.py"))
+            has_toml = os.path.exists(os.path.join(target_norm, "pyproject.toml"))
+
+            if not has_setup and not has_toml:
+                err_invalid = AptLogic._tr(
+                    "edit_err_no_setup",
+                    "⚠️ [APT] Priečinok '{0}' neobsahuje setup.py ani pyproject.toml.",
+                    os.path.basename(target_norm)
+                )
+                return AptLogic._emit(
+                    AptState.FAILED,
+                    log_callback=log_callback,
+                    status_callback=status_callback,
+                    progress_pct=100,
+                    err=err_invalid,
+                    data={"reason": "invalid_project", "path": target_norm}
+                )
+
+            pkg_name = RequirementsParser._get_package_name_from_dir(target_norm) or os.path.basename(target_norm)
+            norm_name = AptLogic._normalize(pkg_name)
+            target_env = AptLogic._get_target_env(venv_path)
+            manager_type = getattr(core, "package_manager", "pip")
+            pip_e_root = getattr(core, "pip_e_packages_root", "") or None
+
+            # 1. Analýza deklarovaných závislostí s PEP-508 marker filtrom
+            raw_project_deps = RequirementsParser.get_project_dependencies(target_norm)
+            internal_deps = [
+                d for d in raw_project_deps
+                if RequirementsParser.is_marker_valid(d, target_env=target_env)
+            ]
+
+            installed_versions = AptLogic._collect_installed_versions(venv_path)
+            deps_analysis = []
+
+            for dep_spec in internal_deps:
+                clean_name = RequirementsParser._extract_package_name(dep_spec)
+                if not clean_name:
+                    continue
+
+                norm_dep = AptLogic._normalize(clean_name)
+                inst_ver = installed_versions.get(norm_dep)
+
+                if not inst_ver:
+                    action = "MISSING"
+                elif not RequirementsParser.is_satisfied(dep_spec, inst_ver, target_env=target_env):
+                    action = "MISMATCH"
+                else:
+                    action = "OK"
+
+                req_exts = RequirementsParser.extract_extras(dep_spec)
+                extras_items = []
+                if req_exts:
+                    family = AptLogic.resolve_extras_family(venv_path, norm_dep, req_exts)
+                    for extra_kid in family:
+                        kid_ver = installed_versions.get(extra_kid)
+                        extras_items.append({
+                            "package": extra_kid,
+                            "installed_version": kid_ver,
+                            "is_installed": kid_ver is not None
+                        })
+
+                deps_analysis.append({
+                    "package": norm_dep,
+                    "spec": dep_spec,
+                    "installed_version": inst_ver,
+                    "action": action,
+                    "extras": req_exts,
+                    "extras_items": extras_items
+                })
+
+            AptLogic._emit(
+                AptState.ANALYZING,
+                status_callback=status_callback,
+                progress_pct=10,
+                pkg=norm_name,
+                data={
+                    "package": norm_name,
+                    "path": target_norm,
+                    "declared_dependencies": internal_deps,
+                    "deps_analysis": deps_analysis
+                }
+            )
+
+            # 2. Overenie voči requirements.txt (s PEP-508 markermi)
+            req_file = ""
+            is_in_project_reqs = False
+            if hasattr(core, "projects_root") and hasattr(core, "active_project"):
+                project_path = Paths.get_project_path(core.projects_root, core.active_project)
+                req_file = Paths.get_requirements_txt_path(project_path)
+                if os.path.exists(req_file):
+                    try:
+                        raw_reqs = RequirementsParser.parse_requirements(
+                            req_file, pip_e_root=pip_e_root or "", keep_markers=True
+                        )
+                        valid_specs = [
+                            sp for sp in raw_reqs.get(norm_name, [])
+                            if RequirementsParser.is_marker_valid(sp, target_env=target_env)
+                        ]
+                        is_in_project_reqs = bool(valid_specs)
+                    except Exception:
+                        pass
+
+            def _collect_editable_bindings():
+                system_pkgs = AptLogic.ensure_system_packages(venv_path)
+                deps = []
+                extras_bound_map = {}
+                for raw_dep in internal_deps:
+                    clean_name = RequirementsParser._extract_package_name(raw_dep)
+                    if clean_name:
+                        norm_dep = AptLogic._normalize(clean_name)
+                        if norm_dep not in system_pkgs and norm_dep != norm_name:
+                            deps.append(norm_dep)
+
+                        req_exts = RequirementsParser.extract_extras(raw_dep)
+                        if req_exts:
+                            family = AptLogic.resolve_extras_family(venv_path, norm_dep, req_exts)
+                            if family:
+                                extras_bound_map[norm_dep] = family
+                return sorted(list(set(deps))), extras_bound_map
+
+            # 3. Previerka 1:1 na disku aj voči predchádzajúcim väzbám v JSONe
+            existing_editable = AptLogic.get_editable_packages(venv_path, manager_type)
+            already_linked_item = next(
+                (item for item in existing_editable if AptLogic._normalize(item.get("name", "")) == norm_name),
+                None
+            )
+
+            only_removals_needed = False
+
+            if already_linked_item:
+                raw_loc = already_linked_item.get("editable_project_location", "")
+                installed_loc = os.path.normcase(os.path.normpath(raw_loc)) if raw_loc else ""
+                requested_loc = os.path.normcase(os.path.normpath(target_norm))
+
+                if installed_loc == requested_loc:
+                    has_dep_changes = any(d["action"] in ("MISSING", "MISMATCH") for d in deps_analysis)
+                    has_missing_extras = any(
+                        not ex["is_installed"]
+                        for d in deps_analysis
+                        for ex in d.get("extras_items", [])
+                    )
+
+                    deps_now, extras_now = _collect_editable_bindings()
+                    stored_entry = state_data.get("editable_packages_bound", {}).get(norm_name, {})
+                    has_removed_deps = bool(set(stored_entry.get("packages", [])) - set(deps_now))
+                    stored_extras = stored_entry.get("extras_bound", {})
+                    has_removed_extras = any(
+                        set(stored_extras.get(p, [])) - set(extras_now.get(p, []))
+                        for p in stored_extras
+                    )
+
+                    if not has_dep_changes and not has_missing_extras:
+                        if not has_removed_deps and not has_removed_extras:
+                            AptLogic.bind_editable_package(
+                                venv_path=venv_path,
+                                pkg_name=norm_name,
+                                path=target_norm,
+                                packages=deps_now,
+                                extras_bound=extras_now,
+                                pip_e_root=pip_e_root
+                            )
+                            if not is_in_project_reqs:
+                                AptLogic.mark_as_explicit(venv_path, norm_name)
+
+                            return AptLogic._emit(
+                                AptState.COMPLETED_SKIPPED,
+                                log_callback=log_callback,
+                                status_callback=status_callback,
+                                progress_pct=100,
+                                pkg=norm_name,
+                                data={
+                                    "package": norm_name,
+                                    "target_package": norm_name,
+                                    "path": target_norm,
+                                    "is_in_requirements": is_in_project_reqs
+                                }
+                            )
+                        else:
+                            # Nič nechýba, len ubudli podbalíčky -> netreba znova púšťať pip install -e
+                            only_removals_needed = True
+
+            # 4. Príprava dispečera a fyzická inštalácia (ak nie ide len o odobratie podbalíčkov)
+            try:
+                dispatcher = PackageManagerFactory.get_dispatcher(manager_type, venv_path)
+            except Exception as e:
+                return AptLogic._emit(
+                    AptState.FAILED,
+                    log_callback=log_callback,
+                    status_callback=status_callback,
+                    progress_pct=100,
+                    err=str(e),
+                    data={"error": str(e)}
+                )
+
+            CREATE_NO_WINDOW = 0x08000000 if os.name == 'nt' else 0
+            env = os.environ.copy()
+            env["PYTHONUNBUFFERED"] = "1"
+            env["PYTHONIOENCODING"] = "utf-8"
+
+            try:
+                if not only_removals_needed:
+                    cmd = dispatcher.get("install_editable", path=target_norm)
+                    AptLogic._emit(
+                        AptState.INSTALLING,
+                        log_callback=log_callback,
+                        status_callback=status_callback,
+                        progress_pct=40,
+                        count=1,
+                        pkgs=f"-e {os.path.basename(target_norm)}",
+                        data={
+                            "package": norm_name,
+                            "path": target_norm,
+                            "manager": manager_type,
+                            "packages_queue": [f"-e {target_norm}"]
+                        }
+                    )
+
+                    proc = subprocess.Popen(
+                        cmd,
+                        stdin=subprocess.DEVNULL,
+                        stdout=subprocess.PIPE,
+                        stderr=subprocess.STDOUT,
+                        text=True,
+                        encoding="utf-8",
+                        errors="replace",
+                        env=env,
+                        creationflags=CREATE_NO_WINDOW
+                    )
+                    for line in iter(proc.stdout.readline, ''):
+                        clean_l = line.strip()
+                        if clean_l and log_callback:
+                            log_callback(f"  {clean_l}")
+                    proc.wait()
+
+                    if proc.returncode != 0:
+                        err_install = AptLogic._tr(
+                            "edit_err_install_code",
+                            "Inštalácia editovateľného balíčka zlyhala s kódom {0}.",
+                            proc.returncode
+                        )
+                        return AptLogic._emit(
+                            AptState.FAILED,
+                            log_callback=log_callback,
+                            status_callback=status_callback,
+                            progress_pct=100,
+                            err=err_install,
+                            data={"exit_code": proc.returncode}
+                        )
+
+                # 5. Zápis do APT matriky + autoremove uvoľnených podbalíčkov
+                if is_in_project_reqs:
+                    # install_sync si sám porovná starý a nový editable_packages_bound,
+                    # doplní/odoberie podbalíčky, spustí autoremove aj jednotný check celého venvu
+                    last_sync_event = None
+
+                    def _capture_sync_status(ev: AptStatusEvent):
+                        nonlocal last_sync_event
+                        last_sync_event = ev
+                        if status_callback:
+                            status_callback(ev)
+
+                    sync_ok = AptLogic.install_sync(
+                        core=core,
+                        venv_path=venv_path,
+                        log_callback=log_callback,
+                        req_file_path=req_file,
+                        status_callback=_capture_sync_status
+                    )
+                    if last_sync_event is not None and last_sync_event.is_finished:
+                        return last_sync_event
+
+                    final_state = AptState.COMPLETED_SUCCESS if sync_ok else AptState.FAILED
+                    return AptLogic._emit(
+                        final_state,
+                        status_callback=status_callback,
+                        progress_pct=100,
+                        err="" if sync_ok else AptLogic._tr("apt_install_failed", "Synchronizácia projektu zlyhala."),
+                        data={"package": norm_name}
+                    )
+
+                deps, extras_bound_map = _collect_editable_bindings()
+                dropped_deps = AptLogic.bind_editable_package(
+                    venv_path=venv_path,
+                    pkg_name=norm_name,
+                    path=target_norm,
+                    packages=deps,
+                    extras_bound=extras_bound_map,
+                    pip_e_root=pip_e_root
+                )
+
+                if deps or extras_bound_map:
+                    AptLogic._emit(
+                        AptState.EDITABLE_SYNCING,
+                        log_callback=log_callback,
+                        status_callback=status_callback,
+                        progress_pct=65,
+                        pkg=norm_name,
+                        children=', '.join(deps),
+                        data={
+                            "package": norm_name,
+                            "path": target_norm,
+                            "dependencies": deps,
+                            "extras": extras_bound_map
+                        }
+                    )
+
+                AptLogic._emit(AptState.STATE_UPDATING, log_callback=log_callback, status_callback=status_callback, progress_pct=75)
+                AptLogic.mark_as_explicit(venv_path, norm_name)
+
+                if dropped_deps:
+                    AptLogic.autoremove(
+                        core,
+                        venv_path,
+                        log_callback=log_callback,
+                        status_callback=status_callback,
+                        released_packages=dropped_deps
+                    )
+
+                # 6. Jednotná kontrola integrity celého prostredia
+                AptLogic._emit(
+                    AptState.CHECKING_INTEGRITY,
+                    log_callback=log_callback,
+                    status_callback=status_callback,
+                    progress_pct=85,
+                    mgr=manager_type.upper(),
+                    data={"package_manager": manager_type}
+                )
+                cmd_check = dispatcher.get("check")
+                check_proc = subprocess.run(
+                    cmd_check,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    env=env,
+                    creationflags=CREATE_NO_WINDOW
+                )
+
+                if check_proc.returncode != 0:
+                    out_err = (check_proc.stdout + "\n" + check_proc.stderr).strip()
+                    return AptLogic._emit(
+                        AptState.COMPLETED_WARNING,
+                        log_callback=log_callback,
+                        status_callback=status_callback,
+                        progress_pct=100,
+                        mgr=manager_type.upper(),
+                        output=out_err,
+                        data={"package": norm_name, "package_manager": manager_type, "conflicts": out_err}
+                    )
+
+                return AptLogic._emit(
+                    AptState.COMPLETED_SUCCESS,
+                    log_callback=log_callback,
+                    status_callback=status_callback,
+                    progress_pct=100,
+                    data={"package": norm_name, "package_manager": manager_type}
+                )
+
+            except Exception as e:
+                return AptLogic._emit(
+                    AptState.FAILED,
+                    log_callback=log_callback,
+                    status_callback=status_callback,
+                    progress_pct=100,
+                    err=str(e),
+                    data={"exception": str(e)}
+                )
+
+    @staticmethod
+    def uninstall_package(
+        venv_path: str, 
+        core, 
+        pkg_name: str, 
+        log_callback: Optional[Callable[[str], None]] = None,
+        status_callback: Optional[Callable[[AptStatusEvent], None]] = None
+    ) -> bool:
+        """
+        Centrálna metóda pre fyzickú odinštaláciu balíčka (vrátane pip -e),
+        vyčistenie stavového JSONu a automatické zmazanie osirotených závislostí.
+        Jediný zdroj pravdy pre odinštalovanie v celom systéme.
+        """
+        norm_name = AptLogic._normalize(pkg_name)
+        manager_type = getattr(core, "package_manager", "pip")
+
+        # 1. Zber závislostí PRED fyzickým zmazaním
+        released_reqs = AptLogic.get_requires_for_package(venv_path, norm_name, manager_type)
+
+        # 2. Fyzická odinštalácia cez PackageManagerFactory dispečer
+        try:
+            dispatcher = PackageManagerFactory.get_dispatcher(manager_type, venv_path)
+            cmd = dispatcher.get("uninstall", package_name=norm_name)
+        except Exception as e:
+            if log_callback:
+                log_callback(f"❌ Chyba dispečera pri zostavení uninstall: {e}")
+            return False
+
+        msg_removing = AptLogic._tr(
+            "apt_physically_removing",
+            "🚀 Spúšťam fyzickú odinštaláciu: {0} ({1})",
+            norm_name, manager_type.upper()
+        )
+        if log_callback:
+            log_callback(msg_removing)
+
+        CREATE_NO_WINDOW = 0x08000000 if os.name == 'nt' else 0
+        env = os.environ.copy()
+        env["PYTHONUNBUFFERED"] = "1"
+        env["PYTHONIOENCODING"] = "utf-8"
+
+        try:
+            proc = subprocess.Popen(
+                cmd,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                env=env,
+                creationflags=CREATE_NO_WINDOW
+            )
+            for line in iter(proc.stdout.readline, ''):
+                clean_l = line.strip()
+                if clean_l and log_callback:
+                    log_callback(f"  {clean_l}")
+            proc.wait()
+
+            if proc.returncode != 0:
+                if log_callback:
+                    log_callback(f"❌ Odinštalácia zlyhala s kódom {proc.returncode}.")
+                return False
+
+            # 3. Vyčistenie balíčka zo všetkých kľúčov v JSON stavovom súbore
+            AptLogic._emit(AptState.STATE_UPDATING, log_callback=log_callback, status_callback=status_callback)
+            kids = AptLogic.scrub_package_completely(venv_path, norm_name)
+
+            # 4. Spustenie autoremove na uvoľnené siroty
+            all_released = list(dict.fromkeys(released_reqs + kids))
+            if all_released:
+                if log_callback:
+                    log_callback(AptLogic._tr(
+                        "apt_checking_released",
+                        "🧹 Preverujem uvoľnené závislosti: {0}",
+                        ', '.join(all_released)
+                    ))
+                AptLogic.autoremove(
+                    core, 
+                    venv_path, 
+                    log_callback=log_callback, 
+                    status_callback=status_callback,
+                    released_packages=all_released
+                )
+
+            return True
+
+        except Exception as e:
+            if log_callback:
+                log_callback(f"❌ Kritická chyba pri odinštalovaní: {e}")
+            return False
 
     # =========================================================================
     # --- LINUX APT LOGIC: KONTROLA PRED INŠTALÁCIOU (STAV 1:1) ---
@@ -650,6 +1150,10 @@ class AptLogic:
 
     @staticmethod
     def mark_as_explicit(venv_path: str, package_name: str):
+        """
+        Zaregistruje manuálne nainštalovaný balíček do 'explicit' a z disku
+        (direct_url.json) automaticky zaznamená jeho externý pôvod do 'package_origins'.
+        """
         with AptLogic._get_venv_lock(venv_path):
             norm_pkg = AptLogic._normalize(package_name)
             data = AptLogic._load_state_data(venv_path)
@@ -663,6 +1167,42 @@ class AptLogic:
             explicit = set(data.get("explicit", []))
             explicit.add(norm_pkg)
             data["explicit"] = sorted(list(explicit))
+
+            origins = data.setdefault("package_origins", {})
+            editable_bounds = data.get("editable_packages_bound", {})
+            site_pkgs = AptLogic._get_site_packages_dir(venv_path)
+            
+            if os.path.exists(site_pkgs):
+                for entry in os.listdir(site_pkgs):
+                    if entry.lower().endswith(".dist-info"):
+                        stem = entry[:-len(".dist-info")]
+                        raw_name, _, _ = stem.partition("-")
+                        if AptLogic._normalize(raw_name) == norm_pkg:
+                            direct_file = os.path.join(site_pkgs, entry, "direct_url.json")
+                            if os.path.isfile(direct_file):
+                                try:
+                                    with open(direct_file, "r", encoding="utf-8") as df:
+                                        d_data = json.load(df)
+
+                                    if d_data.get("dir_info", {}).get("editable") or norm_pkg in editable_bounds:
+                                        origins.pop(norm_pkg, None)
+                                        break
+
+                                    u = d_data.get("url", "")
+                                    vcs = d_data.get("vcs_info", {})
+                                    sub = d_data.get("subdirectory", "")
+
+                                    if vcs:
+                                        v_type = vcs.get("vcs", "git")
+                                        rev = vcs.get("requested_revision") or vcs.get("commit_id")
+                                        base = f"{v_type}+{u}@{rev}" if rev else f"{v_type}+{u}"
+                                        origins[norm_pkg] = f"{base}#subdirectory={sub}" if sub else base
+                                    elif u.startswith(("http://", "https://", "file://")):
+                                        origins[norm_pkg] = f"{u}#subdirectory={sub}" if sub else u
+                                except Exception:
+                                    pass
+                            break
+
             AptLogic._save_state_data(venv_path, data)
 
     # =========================================================================
@@ -1117,7 +1657,8 @@ class AptLogic:
                 "requirements_cache": [],
                 "requirements_extras_bound": {},
                 "linker_packages_bound": {},
-                "editable_packages_bound": {}
+                "editable_packages_bound": {},
+                "package_origins": {}
             }
             if os.path.exists(state_file):
                 try:
@@ -1126,6 +1667,7 @@ class AptLogic:
                         if isinstance(loaded, dict):
                             data.update(loaded)
                             data["system_packages"] = names
+                            data.setdefault("package_origins", {})
                 except Exception:
                     pass
 
@@ -1430,6 +1972,12 @@ class AptLogic:
             target_env = AptLogic._get_target_env(venv_path)
 
             try:
+                state_data = AptLogic._load_state_data(venv_path)
+                editable_bounds = state_data.get("editable_packages_bound", {})
+            except Exception:
+                editable_bounds = {}
+
+            try:
                 list_cmd = dispatcher.get("list_json")
                 res_list = subprocess.run(list_cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", creationflags=CREATE_NO_WINDOW, timeout=30)
                 if res_list.returncode != 0:
@@ -1466,6 +2014,14 @@ class AptLogic:
                             current_pkg = AptLogic._normalize(line.split(":", 1)[1].strip())
                             graph[current_pkg] = []
                         elif line.startswith("Requires:") and current_pkg:
+                            if current_pkg in editable_bounds:
+                                graph[current_pkg] = sorted(list(set(
+                                    AptLogic._normalize(p)
+                                    for p in editable_bounds[current_pkg].get("packages", [])
+                                    if p
+                                )))
+                                continue
+
                             reqs = line.split(":", 1)[1].strip()
                             base_reqs = [
                                 AptLogic._normalize(AptLogic._extract_package_name(r))
@@ -1522,10 +2078,15 @@ class AptLogic:
         req_file_path: str = None,
         status_callback: Optional[Callable[[AptStatusEvent], None]] = None
     ) -> bool:
+        """
+        Zosynchronizuje prostredie s deklarovaným súborom requirements.txt (s PEP-508 markermi)
+        aj s manuálne pripojenými editovateľnými projektmi (-e), vyrieši extras väzby,
+        vyčistí uvoľnené siroty a zapíše finálny stav vrátane pôvodu externých balíčkov (package_origins).
+        """
         with AptLogic._get_venv_lock(venv_path):
             try:
                 state_data = AptLogic._load_state_data(venv_path)
-            except RuntimeError as e:
+            except RuntimeError:
                 venv_name = os.path.basename(os.path.normpath(venv_path))
                 AptLogic._emit(
                     AptState.CORRUPT_STATE,
@@ -1548,20 +2109,14 @@ class AptLogic:
                     project_path = Paths.get_project_path(core.projects_root, core.active_project)
                     req_file_path = Paths.get_requirements_txt_path(project_path)
 
-                # PEP 508 prostredie cieľového venvu
                 target_env = AptLogic._get_target_env(venv_path)
                 system_pkgs = set(state_data.get("system_packages") or [])
 
                 pamat_extras = AptLogic._scan_requirements_for_extras(req_file_path, core=core, target_env=target_env)
 
-                pip_e_root = getattr(core, 'pip_e_packages_root', '')
+                pip_e_root = getattr(core, 'pip_e_packages_root', '') or ''
                 raw_requirements_map = RequirementsParser.parse_requirements(req_file_path, pip_e_root=pip_e_root, keep_markers=True) if os.path.exists(req_file_path) else {}
 
-                # =============================================================
-                # KROK 0: FILTROVANIE POŽIADAVIEK CEZ PEP 508 ENVIRONMENT MARKERY
-                # Do wanted_packages sa dostanú LEN tie, ktoré platia pre cieľový systém!
-                # =============================================================
-                # requirements_map: { norm_názov: [platný_riadok_1, platný_riadok_2, ...] } - nič sa neprepisuje
                 requirements_map = {}
                 for norm_pkg, req_lines in raw_requirements_map.items():
                     for req_line in req_lines:
@@ -1577,7 +2132,6 @@ class AptLogic:
 
                 wanted_packages = set(requirements_map.keys())
 
-                # Plochý zoznam (názov, riadok) - každý platný riadok sa spracuje samostatne
                 requirements_lines = [
                     (norm_pkg, req_line)
                     for norm_pkg, req_lines in requirements_map.items()
@@ -1588,57 +2142,69 @@ class AptLogic:
                 released_from_reqs = list(cached_reqs - wanted_packages)
 
                 installed_versions = AptLogic._collect_installed_versions(venv_path)
+                current_editable_bounds = state_data.get("editable_packages_bound", {})
+                explicit_pkgs_initial = set(state_data.get("explicit", []))
 
                 missing_editable_args = []
                 missing_standard_args = []
                 missing_log_labels = []
+                req_editable_pkgs = set()
+
+                def _has_project_manifest(path: str) -> bool:
+                    return bool(path) and os.path.isdir(path) and (
+                        os.path.isfile(os.path.join(path, "pyproject.toml"))
+                        or os.path.isfile(os.path.join(path, "setup.py"))
+                    )
+
+                def _check_editable_deps(norm_pkg: str, raw_path: str):
+                    raw_editable_deps = AptLogic.get_editable_project_dependencies(raw_path)
+                    editable_deps = [
+                        d for d in raw_editable_deps
+                        if RequirementsParser.is_marker_valid(d, target_env=target_env)
+                    ]
+
+                    for ed_dep in editable_deps:
+                        dep_clean = RequirementsParser._extract_package_name(ed_dep)
+                        if not dep_clean:
+                            continue
+                        dep_norm = AptLogic._normalize(dep_clean)
+                        dep_inst_ver = installed_versions.get(dep_norm)
+
+                        if not dep_inst_ver:
+                            if ed_dep not in missing_standard_args:
+                                missing_log_labels.append(f"{ed_dep} (pre {norm_pkg})")
+                                missing_standard_args.append(ed_dep)
+                        elif not RequirementsParser.is_satisfied(ed_dep, dep_inst_ver, target_env=target_env):
+                            if ed_dep not in missing_standard_args:
+                                missing_log_labels.append(f"{ed_dep} (akt: {dep_inst_ver})")
+                                missing_standard_args.append(ed_dep)
+                        else:
+                            ed_extras = RequirementsParser.extract_extras(ed_dep)
+                            if ed_extras:
+                                ed_extras_map = AptLogic.get_extras_map_from_metadata(venv_path, dep_norm)
+                                missing_extra_kid = any(
+                                    kid not in installed_versions
+                                    for ex in ed_extras
+                                    for kid in ed_extras_map.get(AptLogic._normalize(ex), [])
+                                )
+                                if missing_extra_kid and ed_dep not in missing_standard_args:
+                                    missing_log_labels.append(f"{ed_dep} (extra pre {norm_pkg})")
+                                    missing_standard_args.append(ed_dep)
 
                 for norm_pkg, req_line in requirements_lines:
                     inst_ver = installed_versions.get(norm_pkg)
 
                     if req_line.startswith("-e "):
+                        req_editable_pkgs.add(norm_pkg)
                         raw_path = req_line[3:].strip()
 
-                        # 1. PRED-KONTROLA: Načítame závislosti priamo zo zdrojov (pyproject.toml/setup.py)
-                        raw_editable_deps = AptLogic.get_editable_project_dependencies(raw_path)
-                        # Filtrujeme aj závislosti v projekte podľa markerov pre cieľové venv
-                        editable_deps = [
-                            d for d in raw_editable_deps
-                            if RequirementsParser.is_marker_valid(d, target_env=target_env)
-                        ]
-
-                        stored_entry = state_data.get("editable_packages_bound", {}).get(norm_pkg, {})
-                        stored_deps = set(stored_entry.get("packages", []))
-                        current_source_deps = {
-                            n for n in (
-                                AptLogic._normalize(RequirementsParser._extract_package_name(d))
-                                for d in editable_deps
-                                if RequirementsParser._extract_package_name(d)
-                            )
-                            if n not in system_pkgs and n != norm_pkg
-                        }
-
-                        # Ak balíček chýba ALEBO sa zmenili jeho deklarované závislosti v TOML:
-                        if not inst_ver or stored_deps != current_source_deps:
+                        if not inst_ver:
                             if f"{norm_pkg} (-e)" not in missing_log_labels:
                                 missing_log_labels.append(f"{norm_pkg} (-e)")
                                 missing_editable_args.extend(["-e", raw_path, "--no-deps"])
 
-                        for ed_dep in editable_deps:
-                            dep_norm = AptLogic._normalize(AptLogic._extract_package_name(ed_dep))
-                            dep_inst_ver = installed_versions.get(dep_norm)
-
-                            # Kontrola chýbania alebo nesúladu verzie
-                            if not dep_inst_ver:
-                                if ed_dep not in missing_standard_args:
-                                    missing_log_labels.append(f"{ed_dep} (pre {norm_pkg})")
-                                    missing_standard_args.append(ed_dep)
-                            elif not RequirementsParser.is_satisfied(ed_dep, dep_inst_ver, target_env=target_env):
-                                if ed_dep not in missing_standard_args:
-                                    missing_log_labels.append(f"{ed_dep} (akt: {dep_inst_ver})")
-                                    missing_standard_args.append(ed_dep)
+                        _check_editable_deps(norm_pkg, raw_path)
                     else:
-                        # Štandardný bežný balíček
                         req_extras = RequirementsParser.extract_extras(req_line)
 
                         if not inst_ver:
@@ -1651,7 +2217,6 @@ class AptLogic:
                             if req_line not in missing_standard_args:
                                 missing_standard_args.append(req_line)
                         elif req_extras:
-                            # 3. KONTROLA EXTRAS: Verzia balíčka sedí, ale musíme overiť, či sú na disku a v stave aj jeho extras
                             req_bounds = set(state_data.get("requirements_extras_bound", {}).get(norm_pkg, []))
                             extras_map = AptLogic.get_extras_map_from_metadata(venv_path, norm_pkg)
 
@@ -1661,11 +2226,19 @@ class AptLogic:
                                 if kid not in req_bounds or kid not in installed_versions
                             ]
 
-                            # Ak v požiadavkách pribudol extra, ktorý ešte nie je v JSON-e, alebo jeho pod-balíček chýba na disku:
                             if uncovered or (norm_pkg not in state_data.get("requirements_extras_bound", {})):
                                 missing_log_labels.append(f"{norm_pkg}[{', '.join(req_extras)}]")
                                 if req_line not in missing_standard_args:
                                     missing_standard_args.append(req_line)
+
+                # Kontrola podzávislostí aj pre manuálne pripojené pip -e balíčky (mimo requirements.txt)
+                manual_editable_paths = {}
+                for e_pkg, e_info in current_editable_bounds.items():
+                    if e_pkg not in req_editable_pkgs and e_pkg in explicit_pkgs_initial:
+                        resolved_path = AptLogic.get_resolved_editable_path(e_info.get("path", ""), pip_e_root=pip_e_root)
+                        if _has_project_manifest(resolved_path):
+                            manual_editable_paths[e_pkg] = resolved_path
+                            _check_editable_deps(e_pkg, resolved_path)
 
                 if released_from_reqs and log_callback:
                     log_callback(AptLogic._tr("apt_released_from_reqs", "  🔻 Uvoľnené zo súboru: {pkgs}", pkgs=', '.join(released_from_reqs)))
@@ -1677,7 +2250,7 @@ class AptLogic:
                 env["PYTHONIOENCODING"] = "utf-8"
                 env["PYTHONUTF8"] = "1"
                 
-                # --- KROK 1: Inštalácia samotných editable (-e) balíčkov s --no-deps ---
+                # KROK 1: Editable
                 if missing_editable_args:
                     dispatcher = PackageManagerFactory.get_dispatcher(core.package_manager, venv_path)
                     install_e_cmd = dispatcher.get("install_multiple_exact", packages=missing_editable_args)
@@ -1708,7 +2281,7 @@ class AptLogic:
                         )
                         return False
 
-                # --- KROK 2: Inštalácia bežných závislostí NORMÁLNE BEZ --no-deps ---
+                # KROK 2: Štandardné balíčky (vrátane podzávislostí z -e)
                 if missing_standard_args:
                     AptLogic._emit(
                         AptState.INSTALLING,
@@ -1795,78 +2368,155 @@ class AptLogic:
                         if bound_kids:
                             released_from_reqs.extend(bound_kids)
 
-                # =============================================================
-                # --- SPRÁVA A DIFF PRE EDITOVATEĽNÉ BALÍČKY (pip -e) ---
-                # =============================================================
+                # Editable balíčky (-e): z requirements.txt aj manuálne
                 current_editable_bounds = AptLogic.load_editable_bounds(venv_path)
                 installed_editable_in_reqs = set()
+
+                def _sync_editable_entry(norm_pkg: str, raw_path: str):
+                    raw_project_deps = RequirementsParser.get_project_dependencies(raw_path)
+
+                    deps = []
+                    extras_bound_map = {}
+
+                    for raw_dep in raw_project_deps:
+                        if not RequirementsParser.is_marker_valid(raw_dep, target_env=target_env):
+                            continue
+
+                        clean_name = RequirementsParser._extract_package_name(raw_dep)
+                        if clean_name:
+                            norm_dep = AptLogic._normalize(clean_name)
+                            if norm_dep not in system_pkgs and norm_dep != norm_pkg:
+                                deps.append(norm_dep)
+
+                            req_exts = RequirementsParser.extract_extras(raw_dep)
+                            if req_exts:
+                                family = AptLogic.resolve_extras_family(venv_path, norm_dep, req_exts)
+                                if family:
+                                    extras_bound_map[norm_dep] = family
+
+                    deps = sorted(list(set(deps)))
+
+                    dropped_editable_deps = AptLogic.bind_editable_package(
+                        venv_path=venv_path,
+                        pkg_name=norm_pkg,
+                        path=raw_path,
+                        packages=deps,
+                        extras_bound=extras_bound_map,
+                        pip_e_root=pip_e_root
+                    )
+                    if dropped_editable_deps:
+                        released_from_reqs.extend(dropped_editable_deps)
+
+                    if deps or extras_bound_map:
+                        AptLogic._emit(
+                            AptState.EDITABLE_SYNCING,
+                            log_callback=log_callback,
+                            status_callback=status_callback,
+                            progress_pct=55,
+                            pkg=norm_pkg,
+                            children=', '.join(deps),
+                            data={
+                                "package": norm_pkg,
+                                "path": raw_path,
+                                "dependencies": deps,
+                                "extras": extras_bound_map
+                            }
+                        )
 
                 for norm_pkg, req_line in requirements_lines:
                     if req_line.startswith("-e "):
                         installed_editable_in_reqs.add(norm_pkg)
                         raw_path = req_line[3:].strip()
-                        
-                        raw_project_deps = RequirementsParser.get_project_dependencies(raw_path)
-                        
-                        deps = []
-                        extras_bound_map = {}
+                        _sync_editable_entry(norm_pkg, raw_path)
 
-                        for raw_dep in raw_project_deps:
-                            # Rešpektovanie markerov v deklaráciách editovateľného projektu
-                            if not RequirementsParser.is_marker_valid(raw_dep, target_env=target_env):
-                                continue
-
-                            clean_name = RequirementsParser._extract_package_name(raw_dep)
-                            if clean_name:
-                                norm_dep = AptLogic._normalize(clean_name)
-                                if norm_dep not in system_pkgs and norm_dep != norm_pkg:
-                                    deps.append(norm_dep)
-
-                                req_exts = RequirementsParser.extract_extras(raw_dep)
-                                if req_exts:
-                                    family = AptLogic.resolve_extras_family(venv_path, norm_dep, req_exts)
-                                    if family:
-                                        extras_bound_map[norm_dep] = family
-
-                        deps = sorted(list(set(deps)))
-
-                        dropped_editable_deps = AptLogic.bind_editable_package(
-                            venv_path=venv_path,
-                            pkg_name=norm_pkg,
-                            path=raw_path,
-                            packages=deps,
-                            extras_bound=extras_bound_map,
-                            pip_e_root=pip_e_root
-                        )
-                        if dropped_editable_deps:
-                            released_from_reqs.extend(dropped_editable_deps)
-
-                        if deps or extras_bound_map:
-                            AptLogic._emit(
-                                AptState.EDITABLE_SYNCING,
-                                log_callback=log_callback,
-                                status_callback=status_callback,
-                                progress_pct=55,
-                                pkg=norm_pkg,
-                                children=', '.join(deps),
-                                data={
-                                    "package": norm_pkg,
-                                    "path": raw_path,
-                                    "dependencies": deps,
-                                    "extras": extras_bound_map
-                                }
-                            )
+                explicit_pkgs = set(state_data.get("explicit", []))
 
                 for old_e_pkg in list(current_editable_bounds.keys()):
                     if old_e_pkg not in installed_editable_in_reqs:
+                        if old_e_pkg in explicit_pkgs:
+                            if old_e_pkg in cached_reqs:
+                                AptLogic._emit(
+                                    AptState.EDITABLE_KEPT_EXPLICIT,
+                                    log_callback=log_callback,
+                                    status_callback=status_callback,
+                                    progress_pct=60,
+                                    pkg=old_e_pkg,
+                                    data={
+                                        "package": old_e_pkg,
+                                        "reason": "explicit"
+                                    }
+                                )
+                            if old_e_pkg in manual_editable_paths:
+                                _sync_editable_entry(old_e_pkg, manual_editable_paths[old_e_pkg])
+                            continue
+
                         released_kids = AptLogic.unbind_editable_package(venv_path, old_e_pkg)
+                        if old_e_pkg not in wanted_packages:
+                            released_from_reqs.append(old_e_pkg)
                         released_from_reqs.extend(released_kids)
 
-                AptLogic._emit(AptState.STATE_UPDATING, status_callback=status_callback, progress_pct=65)
+                        AptLogic._emit(
+                            AptState.EDITABLE_UNBOUND,
+                            log_callback=log_callback,
+                            status_callback=status_callback,
+                            progress_pct=60,
+                            pkg=old_e_pkg,
+                            children=', '.join(released_kids) if released_kids else '-',
+                            data={
+                                "package": old_e_pkg,
+                                "released_children": released_kids
+                            }
+                        )
+
+                # =============================================================
+                # KROK A: ZÁPIS ČISTÉHO STAVU DO JSONu PRED AUTOREMOVE
+                # (Vymaže requirements_cache z disku, aby autoremove nevidel starého vlastníka!)
+                # =============================================================
+                AptLogic._emit(AptState.STATE_UPDATING, status_callback=status_callback, progress_pct=75)
                 state_data = AptLogic._load_state_data(venv_path)
                 state_data["requirements_cache"] = sorted(list(wanted_packages))
+
+                origins = state_data.setdefault("package_origins", {})
+                editable_bounds = state_data.get("editable_packages_bound", {})
+                site_pkgs = AptLogic._get_site_packages_dir(venv_path)
+                
+                if os.path.exists(site_pkgs):
+                    for entry in os.listdir(site_pkgs):
+                        if entry.lower().endswith(".dist-info"):
+                            stem = entry[:-len(".dist-info")]
+                            raw_name, _, _ = stem.partition("-")
+                            norm_name = AptLogic._normalize(raw_name)
+
+                            direct_file = os.path.join(site_pkgs, entry, "direct_url.json")
+                            if os.path.isfile(direct_file):
+                                try:
+                                    with open(direct_file, "r", encoding="utf-8") as df:
+                                        d_data = json.load(df)
+
+                                    if d_data.get("dir_info", {}).get("editable") or norm_name in editable_bounds:
+                                        origins.pop(norm_name, None)
+                                        continue
+
+                                    u = d_data.get("url", "")
+                                    vcs = d_data.get("vcs_info", {})
+                                    sub = d_data.get("subdirectory", "")
+
+                                    if vcs:
+                                        v_type = vcs.get("vcs", "git")
+                                        rev = vcs.get("requested_revision") or vcs.get("commit_id")
+                                        base = f"{v_type}+{u}@{rev}" if rev else f"{v_type}+{u}"
+                                        origins[norm_name] = f"{base}#subdirectory={sub}" if sub else base
+                                    elif u.startswith(("http://", "https://", "file://")):
+                                        origins[norm_name] = f"{u}#subdirectory={sub}" if sub else u
+                                except Exception:
+                                    pass
+
+                # Uložíme čistý stav na disk EŠTE PRED spustením autoremove
                 AptLogic._save_state_data(venv_path, state_data)
 
+                # =============================================================
+                # KROK B: AUTOREMOVE (teraz už zmaže uvoľnený balíček aj siroty)
+                # =============================================================
                 if released_from_reqs:
                     unique_released = list(dict.fromkeys(released_from_reqs))
                     if log_callback:
@@ -1879,10 +2529,7 @@ class AptLogic:
                         released_packages=unique_released
                     )
 
-                state_data = AptLogic._load_state_data(venv_path)
-                state_data["requirements_cache"] = sorted(list(wanted_packages))
-                AptLogic._save_state_data(venv_path, state_data)
-
+                # Kontrola integrity
                 manager_type = getattr(core, "package_manager", "pip")
                 
                 AptLogic._emit(
@@ -2050,6 +2697,15 @@ class AptLogic:
             orphans = all_installed - explicit_roots - auto_needed - system_roots
 
             if not orphans:
+                # Aj keď na disku nie sú žiadne nové siroty, vyčistíme prípadné mŕtve package_origins
+                fresh_state = AptLogic._load_state_data(venv_path)
+                origins = fresh_state.get("package_origins", {})
+                stale_origins = [k for k in list(origins.keys()) if k not in all_installed]
+                if stale_origins:
+                    for k in stale_origins:
+                        origins.pop(k, None)
+                    AptLogic._save_state_data(venv_path, fresh_state)
+
                 if log_callback:
                     log_callback(AptLogic._tr("apt_clean_no_orphans", "✅ [APT] Systém je čistý. Žiadne osirelé balíčky."))
                 return True
@@ -2096,6 +2752,31 @@ class AptLogic:
                     )
                     return False
 
+                # Po úspešnom fyzickom odinštalovaní vyčistíme zmazané siroty z JSON stavu
+                fresh_state = AptLogic._load_state_data(venv_path)
+                origins = fresh_state.setdefault("package_origins", {})
+                explicit_list = fresh_state.get("explicit", [])
+                modified = False
+
+                remaining_installed = all_installed - orphans
+
+                for orphan_pkg in orphans:
+                    norm_orph = AptLogic._normalize(orphan_pkg)
+                    if norm_orph in origins:
+                        del origins[norm_orph]
+                        modified = True
+                    if norm_orph in explicit_list:
+                        explicit_list.remove(norm_orph)
+                        modified = True
+
+                for origin_pkg in list(origins.keys()):
+                    if origin_pkg not in remaining_installed:
+                        del origins[origin_pkg]
+                        modified = True
+
+                if modified:
+                    AptLogic._save_state_data(venv_path, fresh_state)
+
                 return True
 
             except Exception as e:
@@ -2107,3 +2788,88 @@ class AptLogic:
                     data={"exception": str(e)}
                 )
                 return False
+
+    # =========================================================================
+    # --- PÔVOD BALÍČKOV (package_origins: Git / URL / Archívy mimo PyPI) ---
+    # =========================================================================
+
+    @staticmethod
+    def get_package_origins(venv_path: str) -> dict[str, str]:
+        """Načíta evidenciu pôvodu balíčkov zo stavu."""
+        with AptLogic._get_venv_lock(venv_path):
+            data = AptLogic._load_state_data(venv_path)
+            return dict(data.get("package_origins", {}))
+
+    @staticmethod
+    def record_package_origin(venv_path: str, pkg_name: str, origin_spec: str):
+        """Zaregistruje presný inštalačný reťazec balíčka do stavu."""
+        if not pkg_name or not origin_spec:
+            return
+        norm_pkg = AptLogic._normalize(pkg_name)
+        with AptLogic._get_venv_lock(venv_path):
+            data = AptLogic._load_state_data(venv_path)
+            origins = data.setdefault("package_origins", {})
+            origins[norm_pkg] = origin_spec.strip()
+            AptLogic._save_state_data(venv_path, data)
+
+    @staticmethod
+    def sync_package_origins_from_disk(venv_path: str) -> dict[str, str]:
+        """
+        Prejde site-packages venvu a podľa skutočných direct_url.json súborov
+        aktualizuje evidenciu pôvodu externých balíčkov v stave (preskakuje pip -e).
+        """
+        site_pkgs = AptLogic._get_site_packages_dir(venv_path)
+        if not os.path.exists(site_pkgs):
+            return {}
+
+        with AptLogic._get_venv_lock(venv_path):
+            state_data = AptLogic._load_state_data(venv_path)
+            editable_bounds = state_data.get("editable_packages_bound", {})
+            origins = state_data.setdefault("package_origins", {})
+
+            detected = {}
+            modified = False
+            try:
+                for entry in os.listdir(site_pkgs):
+                    if entry.lower().endswith(".dist-info"):
+                        stem = entry[:-len(".dist-info")]
+                        raw_name, _, _ = stem.partition("-")
+                        norm_name = AptLogic._normalize(raw_name)
+
+                        direct_file = os.path.join(site_pkgs, entry, "direct_url.json")
+                        if os.path.isfile(direct_file):
+                            with open(direct_file, "r", encoding="utf-8") as f:
+                                data = json.load(f)
+
+                            if data.get("dir_info", {}).get("editable") or norm_name in editable_bounds:
+                                if norm_name in origins:
+                                    origins.pop(norm_name, None)
+                                    modified = True
+                                continue
+
+                            url = data.get("url", "")
+                            vcs_info = data.get("vcs_info", {})
+                            sub = data.get("subdirectory", "")
+
+                            spec = ""
+                            if vcs_info:
+                                vcs_type = vcs_info.get("vcs", "git")
+                                rev = vcs_info.get("requested_revision") or vcs_info.get("commit_id")
+                                base = f"{vcs_type}+{url}@{rev}" if rev else f"{vcs_type}+{url}"
+                                spec = f"{base}#subdirectory={sub}" if sub else base
+                            elif url.startswith(("http://", "https://", "file://")):
+                                spec = f"{url}#subdirectory={sub}" if sub else url
+
+                            if spec:
+                                detected[norm_name] = spec
+            except Exception:
+                pass
+
+            if detected:
+                origins.update(detected)
+                modified = True
+
+            if modified:
+                AptLogic._save_state_data(venv_path, state_data)
+
+        return detected

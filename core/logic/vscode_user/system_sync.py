@@ -1,12 +1,16 @@
-#----------------------------------------
+#----------------------------------------------------
 # Súbor: core/logic/vscode_user/system_sync.py
-#----------------------------------------
+# Bezpečný asynchrónny import systémového profilu IDE.
+# Plne multiplatformový cez IDEPaths (Linux aj Windows).
+#----------------------------------------------------
 
 import os
 import threading
 from PyQt6.QtCore import QObject, pyqtSignal, pyqtSlot
+
 from core.logic.sluzby.copy_del import CopyDelService
-from core.logic.language_manager import LanguageManager
+from core.logic.vscode_user.sluzby.ide_paths import IDEPaths
+from core.logic.vscode_user.ide_state import SyncState, IDEMessages
 
 
 class SystemSyncWorker(QObject):
@@ -34,7 +38,7 @@ class SystemSyncWorker(QObject):
 
     @pyqtSlot()
     def cancel(self):
-        """Thread-safe zrušenie operácie bez zásahu do Qt event loopu."""
+        """Thread-safe zrušenie operácie."""
         self._cancel_event.set()
 
     def _is_cancel_requested(self) -> bool:
@@ -42,47 +46,42 @@ class SystemSyncWorker(QObject):
 
     def run(self):
         try:
-            target_user_data = os.path.join(self.profile_dir, "data", "User")
-            target_extensions = os.path.join(self.profile_dir, "data", "extensions")
+            # 1. Cieľové cesty profilu získané cez zjednotený IDEPaths
+            subdirs = IDEPaths.get_profile_subdirs(self.profile_dir)
+            target_user_data = subdirs["user_data_dir"]
+            target_extensions = subdirs["extensions_dir"]
 
-            appdata = os.environ.get("APPDATA")
-            userprofile = os.environ.get("USERPROFILE")
+            # 2. Získanie systémových ciest cez IDEPaths (funguje na Linuxe aj Windows)
+            ide_key = "cursor" if str(self.ide_type).lower().endswith("cursor") else "vscode"
+            paths_data = IDEPaths.get_paths()
+            ide_info = paths_data.get(ide_key, {})
 
-            if not appdata or not userprofile:
-                self.log_msg.emit(
-                    LanguageManager.get("err_system_vars", "❌ CHYBA: Nepodarilo sa získať systémové premenné.")
-                )
-                self._handle_failure({"reason": "ERROR"})
+            sys_user_data = ide_info.get("system_user_data_dir")
+            sys_extensions = ide_info.get("system_extensions_dir")
+            ide_name = ide_info.get("display_name", "VS Code")
+
+            if not sys_user_data:
+                self.log_msg.emit(IDEMessages.get(IDEMessages.ERR_SYSTEM_VARS))
+                self._handle_failure({"reason": SyncState.ERROR.value})
                 return
 
-            # Dynamický výber ciest podľa typu editora
-            if self.ide_type == "cursor":
-                sys_user_data = os.path.join(appdata, "Cursor", "User")
-                sys_extensions = os.path.join(userprofile, ".cursor", "extensions")
-                ide_name = "Cursor"
-            else:
-                sys_user_data = os.path.join(appdata, "Code", "User")
-                sys_extensions = os.path.join(userprofile, ".vscode", "extensions")
-                ide_name = "VS Code"
-
-            # Kontrola existencie zdrojových priečinkov
+            # Kontrola fyzickej existencie systémových nastavení na disku
             if not os.path.exists(sys_user_data):
-                err_msg = LanguageManager.get(
-                    "msg_system_settings_not_found",
-                    "❌ Systémové nastavenia pre {ide} neboli nájdené v: {path}",
-                ).format(ide=ide_name, path=sys_user_data)
+                err_msg = IDEMessages.get(
+                    IDEMessages.MSG_SRC_NOT_FOUND,
+                    ide=ide_name,
+                    path=sys_user_data
+                )
                 self.log_msg.emit(err_msg)
-                self._handle_failure({"reason": "SRC_NOT_FOUND"})
+                self._handle_failure({"reason": SyncState.SRC_NOT_FOUND.value})
                 return
 
             if self._is_cancel_requested():
-                self._handle_failure({"reason": "CANCELLED"})
+                self._handle_failure({"reason": SyncState.CANCELLED.value})
                 return
 
-            # 1. User Data
-            self.log_msg.emit(
-                LanguageManager.get("msg_processing_user_data", "\n⏳ Spracovávam nastavenia (User data)...")
-            )
+            # 3. Kopírovanie User Data (nastavenia, kľúčové skratky, snippets)
+            self.log_msg.emit(IDEMessages.get(IDEMessages.MSG_PROC_USER_DATA))
 
             res_user = CopyDelService.safe_copy_with_rollback(
                 src_path=sys_user_data,
@@ -98,14 +97,12 @@ class SystemSyncWorker(QObject):
                 return
 
             if self._is_cancel_requested():
-                self._handle_failure({"reason": "CANCELLED"})
+                self._handle_failure({"reason": SyncState.CANCELLED.value})
                 return
 
-            # 2. Extensions (iba ak existujú)
-            if os.path.exists(sys_extensions):
-                self.log_msg.emit(
-                    LanguageManager.get("msg_processing_extensions", "\n⏳ Spracovávam rozšírenia (Extensions)...")
-                )
+            # 4. Kopírovanie Extensions (ak v systéme existujú)
+            if sys_extensions and os.path.exists(sys_extensions):
+                self.log_msg.emit(IDEMessages.get(IDEMessages.MSG_PROC_EXTENSIONS))
 
                 res_ext = CopyDelService.safe_copy_with_rollback(
                     src_path=sys_extensions,
@@ -120,29 +117,23 @@ class SystemSyncWorker(QObject):
                     self._handle_failure(res_ext)
                     return
             else:
-                self.log_msg.emit(
-                    LanguageManager.get("msg_no_extensions_found", "ℹ️ Žiadne rozšírenia na import neboli nájdené.")
-                )
+                self.log_msg.emit(IDEMessages.get(IDEMessages.MSG_NO_EXTENSIONS))
 
-            # Úspešné ukončenie
-            self.log_msg.emit(
-                LanguageManager.get("msg_import_success", "🎉 Import zo systému úspešne dokončený!")
-            )
-            self.finished.emit(True, "OK")
+            # 5. Úspešné dokončenie
+            self.log_msg.emit(IDEMessages.get(IDEMessages.MSG_IMPORT_SUCCESS))
+            self.finished.emit(True, SyncState.OK.value)
 
         except Exception as e:
             self.log_msg.emit(f"❌ CHYBA: {e}")
-            self._handle_failure({"reason": "ERROR"})
+            self._handle_failure({"reason": SyncState.ERROR.value})
 
     def _handle_failure(self, result: dict):
-        reason = result.get("reason", "UNKNOWN_ERROR")
-        if reason == "CANCELLED":
+        reason = result.get("reason", SyncState.ERROR.value)
+        if reason == SyncState.CANCELLED.value:
             if self.is_new_profile:
-                self.log_msg.emit(
-                    LanguageManager.get("msg_removing_incomplete_profile", "🧹 Odstraňujem neúplný profil...")
-                )
+                self.log_msg.emit(IDEMessages.get(IDEMessages.MSG_REMOVING_PROFILE))
                 CopyDelService.safe_delete_with_progress(self.profile_dir)
-            self.finished.emit(False, "CANCELLED")
+            self.finished.emit(False, SyncState.CANCELLED.value)
         else:
             if self.is_new_profile:
                 CopyDelService.safe_delete_with_progress(self.profile_dir)

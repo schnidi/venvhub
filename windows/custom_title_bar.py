@@ -14,6 +14,7 @@ from core._path import Paths
 from core.logic.sluzby.about_logic import AboutLogic
 from core.logic.sluzby.github_update import GitHubUpdate
 from core.logic.language_manager import LanguageManager
+from core.logic.sluzby.windows_location import WindowLocation
 
 
 class CustomTitleBar(QWidget):
@@ -23,10 +24,12 @@ class CustomTitleBar(QWidget):
         super().__init__(parent)
         self._parent_ref = weakref.ref(parent) if parent is not None else None
         self._is_destroyed = False
-        self.old_pos = None
 
         uic.loadUi(Paths.get_ui_file_path("custom_title_bar.ui"), self)
         self.lbl_icon.setScaledContents(False)
+
+        if parent is not None:
+            WindowLocation.guard(parent)
 
         if hasattr(self, "btn_update_github"):
             self.btn_update_github.hide()
@@ -39,26 +42,31 @@ class CustomTitleBar(QWidget):
 
         self.refresh_update_button()
 
-        # Použitie weakref pre globálny signál jazyka: nebráni uvoľneniu okna
-        # a automaticky sa odpojí pri zániku CustomTitleBar.
+        # Použitie weakref pre globálny signál jazyka + stráženie jednorazového odpojenia
         self_ref = weakref.ref(self)
+        lang_disconnected = [False]
+
+        def _disconnect_lang():
+            if not lang_disconnected[0]:
+                lang_disconnected[0] = True
+                LanguageManager.disconnect_language_changed(_on_language_changed)
 
         def _on_language_changed(lang_code: str = None):
             bar = self_ref()
             if bar is None or bar._is_destroyed:
-                LanguageManager.disconnect_language_changed(_on_language_changed)
+                _disconnect_lang()
                 return
             try:
                 bar.retranslate_ui(lang_code)
             except RuntimeError:
                 bar._is_destroyed = True
-                LanguageManager.disconnect_language_changed(_on_language_changed)
+                _disconnect_lang()
 
-        self._lang_callback = _on_language_changed
-        LanguageManager.connect_language_changed(self._lang_callback)
+        self._disconnect_lang_fn = _disconnect_lang
+        LanguageManager.connect_language_changed(_on_language_changed)
 
         def _on_destroyed(*_args):
-            LanguageManager.disconnect_language_changed(_on_language_changed)
+            _disconnect_lang()
 
         self.destroyed.connect(_on_destroyed)
 
@@ -72,9 +80,9 @@ class CustomTitleBar(QWidget):
             return
         self._is_destroyed = True
 
-        if getattr(self, "_lang_callback", None) is not None:
-            LanguageManager.disconnect_language_changed(self._lang_callback)
-            self._lang_callback = None
+        disconnect_fn = getattr(self, "_disconnect_lang_fn", None)
+        if disconnect_fn is not None:
+            disconnect_fn()
 
         parent = self.parent_window
         if parent is not None and hasattr(parent, "windowTitleChanged"):
@@ -92,7 +100,7 @@ class CustomTitleBar(QWidget):
             self._is_destroyed = True
 
     def connect_signals(self):
-        """Prepojenie tlačidiel lišty bez priamej cyklickej väzby na rodiča."""
+        """Prepojenie tlačidiel lišty s funkciami rodičovského okna bez cyklických väzieb."""
         self.btn_minimize.clicked.connect(self._on_minimize_clicked)
         self.btn_maximize.clicked.connect(self.toggle_maximize_restore)
         self.btn_close.clicked.connect(self._on_close_clicked)
@@ -103,12 +111,12 @@ class CustomTitleBar(QWidget):
 
     def _on_minimize_clicked(self):
         parent = self.parent_window
-        if parent is not None:
+        if parent is not None and not self._is_destroyed:
             parent.showMinimized()
 
     def _on_close_clicked(self):
         parent = self.parent_window
-        if parent is not None:
+        if parent is not None and not self._is_destroyed:
             parent.close()
 
     def set_title(self, text: str):
@@ -118,6 +126,8 @@ class CustomTitleBar(QWidget):
 
     def setup_from_parent(self):
         """Prevezme titulok a ikony pre panel z rodičovského okna."""
+        if self._is_destroyed:
+            return
         parent = self.parent_window
         if parent is not None and parent.windowTitle():
             self.lbl_title.setText(parent.windowTitle())
@@ -163,15 +173,21 @@ class CustomTitleBar(QWidget):
 
     def open_update_url(self):
         """Otvorí webovú stránku projektu v predvolenom prehliadači."""
+        if self._is_destroyed:
+            return
         url_str = GitHubUpdate.get_download_url()
         QDesktopServices.openUrl(QUrl(url_str))
 
     def show_about_dialog(self):
+        if self._is_destroyed:
+            return
         parent = self.parent_window
         if parent is not None:
             AboutLogic.show_about_dialog(parent)
 
     def toggle_maximize_restore(self):
+        if self._is_destroyed:
+            return
         parent = self.parent_window
         if parent is None:
             return
@@ -183,22 +199,17 @@ class CustomTitleBar(QWidget):
             self.btn_maximize.setText("🗗")
 
     def mousePressEvent(self, event):
-        if event.button() == Qt.MouseButton.LeftButton:
-            self.old_pos = event.globalPosition().toPoint()
+        if not self._is_destroyed:
+            WindowLocation.drag_press(self, event)
 
     def mouseMoveEvent(self, event):
-        parent = self.parent_window
-        if self.old_pos and parent is not None and not parent.isMaximized():
-            delta = event.globalPosition().toPoint() - self.old_pos
-            parent.move(
-                parent.x() + delta.x(),
-                parent.y() + delta.y(),
-            )
-            self.old_pos = event.globalPosition().toPoint()
+        if not self._is_destroyed:
+            WindowLocation.drag_move(self, event)
 
     def mouseReleaseEvent(self, event):
-        self.old_pos = None
+        if not self._is_destroyed:
+            WindowLocation.drag_release(self, event)
 
     def mouseDoubleClickEvent(self, event):
-        if event.button() == Qt.MouseButton.LeftButton:
+        if not self._is_destroyed and event.button() == Qt.MouseButton.LeftButton:
             self.toggle_maximize_restore()

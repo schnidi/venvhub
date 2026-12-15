@@ -15,6 +15,7 @@ Tento modul zabezpečuje:
 """
 
 import os
+import glob
 import subprocess
 import datetime
 import json
@@ -29,6 +30,8 @@ from core.logic.sluzby.sanitize_venv_name import sanitize_venv_name
 from core.logic.commands.command_factory import PackageManagerFactory
 from core.logic.sluzby.log_print_desktop import DesktopLogger
 from core.logic.sluzby.embed_python_created import EmbedPythonCreated
+from core.logic.sluzby.system.os_detector import OSDetector
+from core.logic.sluzby.system.os_detector_states import OSType, OSKey
 
 # --- ČISTÉ MOSTY (0 VÄZIEB NA WINDOWS) ---
 from core.logic.sluzby.language_bridge import LanguageBridge
@@ -75,7 +78,7 @@ class CloneWorker(QObject):
         env["PIP_PROGRESS_BAR"] = "off"
         env["UV_NO_PROGRESS"] = "1"
         
-        CREATE_NO_WINDOW = 0x08000000 if os.name == 'nt' else 0
+        CREATE_NO_WINDOW = 0x08000000 if OSDetector.get(OSKey.OS_TYPE) == OSType.WINDOWS.value else 0
 
         try:
             process = subprocess.Popen(
@@ -110,12 +113,21 @@ class CloneWorker(QObject):
         
         clone_logger.write(f"--- KONIEC: {task_name} (Kód: {process.returncode}) ---")
         return process.returncode, "\n".join(output_history)
+
+    @staticmethod
+    def _get_site_packages_dir(venv_path: str) -> str:
+        """Vráti cestu k site-packages pre Windows (Lib/site-packages) alebo Linux/macOS (lib/pythonX.Y/site-packages)."""
+        if OSDetector.get(OSKey.OS_TYPE) == OSType.WINDOWS.value:
+            return os.path.join(venv_path, "Lib", "site-packages")
+        matches = glob.glob(os.path.join(venv_path, "lib", "python*", "site-packages"))
+        if matches:
+            return matches[0]
+        return os.path.join(venv_path, "lib", "site-packages")
         
     def _clone_local_packages(self):
         """Kopíruje VenvHub Import Hooky a pravidlá APT do nového prostredia."""
-        site_folder = "Lib" if os.name == 'nt' else "lib"
-        source_site = os.path.join(self.source_venv_path, site_folder, "site-packages")
-        target_site = os.path.join(self.target_venv_path, site_folder, "site-packages")
+        source_site = self._get_site_packages_dir(self.source_venv_path)
+        target_site = self._get_site_packages_dir(self.target_venv_path)
         
         files_to_copy = [
             "venvhub.json", 
@@ -156,7 +168,7 @@ class CloneWorker(QObject):
     def run(self):
         """Spustí kompletný klonovací cyklus."""
         try:
-            CREATE_NO_WINDOW = 0x08000000 if os.name == 'nt' else 0
+            CREATE_NO_WINDOW = 0x08000000 if OSDetector.get(OSKey.OS_TYPE) == OSType.WINDOWS.value else 0
             clone_logger.write("\n" + "="*80)
             clone_logger.write(f"ZAČIATOK KLONOVANIA: {self.source_venv_path} -> {self.target_venv_path}")
             clone_logger.write(f"Režim Embed: {self.is_embed}")

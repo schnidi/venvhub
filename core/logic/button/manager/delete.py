@@ -9,7 +9,7 @@ from PyQt6.QtWidgets import QMessageBox
 from PyQt6.QtCore import Qt, QThread, pyqtSignal
 
 from core._path import Paths
-from core.logic.vs_code_json import VSCodeIntegration
+from core.logic.vscode_user.sluzby.vs_code_json import VSCodeIntegration
 from core.logic.sluzby.copy_del import CopyDelService
 
 # --- ČISTÉ MOSTY (0 VÄZIEB NA WINDOWS) ---

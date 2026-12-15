@@ -15,6 +15,7 @@ from core.logic.pip_manager import PipManager
 
 from windows.custom_title_bar import CustomTitleBar
 from windows.custom_message_box import CustomMessageBox
+from core.logic.sluzby.windows_location import WindowLocation
 
 
 class PipEWindow(QDialog):
@@ -41,6 +42,7 @@ class PipEWindow(QDialog):
 
         # 3. Načítanie zoznamu balíčkov pri štarte
         self.refresh_list()
+        WindowLocation.restore_position(self, "pip_e_window")
 
     def setup_ui(self):
         header = self.table_packages.horizontalHeader()
@@ -210,3 +212,7 @@ class PipEWindow(QDialog):
                 CoreBridge.translate("title_error", "Chyba"),
                 CoreBridge.translate("msg_check_log", "Operácia zlyhala. Skontrolujte log pre viac detailov.")
             )
+
+    def closeEvent(self, event):
+        WindowLocation.save_position(self, "pip_e_window")
+        super().closeEvent(event)

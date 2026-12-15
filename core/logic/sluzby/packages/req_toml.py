@@ -10,7 +10,6 @@ from datetime import datetime
 from enum import Enum
 from typing import Optional, Callable, Any
 
-
 from core.logic.sluzby.apt_logic import AptLogic
 from core.logic.sluzby.language_bridge import LanguageBridge
 from core.core_bridge import CoreBridge  
@@ -48,16 +47,18 @@ class ReqTomlService:
 
             url = data.get("url", "")
             vcs_info = data.get("vcs_info", {})
+            sub = data.get("subdirectory", "")
 
             if vcs_info:
                 vcs_type = vcs_info.get("vcs", "git")
                 rev = vcs_info.get("requested_revision") or vcs_info.get("commit_id")
-                if rev:
-                    return f"{norm_pkg_name} @ {vcs_type}+{url}@{rev}"
-                return f"{norm_pkg_name} @ {vcs_type}+{url}"
+                base = f"{vcs_type}+{url}@{rev}" if rev else f"{vcs_type}+{url}"
+                full = f"{base}#subdirectory={sub}" if sub else base
+                return f"{norm_pkg_name} @ {full}"
 
             if url.startswith(("http://", "https://", "file://")):
-                return f"{norm_pkg_name} @ {url}"
+                full = f"{url}#subdirectory={sub}" if sub else url
+                return f"{norm_pkg_name} @ {full}"
         except Exception:
             pass
 
@@ -99,6 +100,7 @@ class ReqTomlService:
         linker_bounds = state_data.get("linker_packages_bound", {})
         req_extras = state_data.get("requirements_extras_bound", {})
         exp_extras = state_data.get("explicit_extras_bound", {})
+        package_origins = state_data.get("package_origins", {})
         pip_e_root = master_data.get("pip_e_root", "")
 
         try:
@@ -200,13 +202,16 @@ class ReqTomlService:
             if dist_info:
                 direct_spec = cls._get_direct_url_spec(dist_info, pkg_spec_base)
                 if direct_spec:
-                    # Ak je to lokálna file:// cesta na disku, nahradíme ju bezpečnou relatívnou cestou
                     if "@ file://" in direct_spec:
                         dependencies.append(f"{pkg_spec_base} @ file://./packages/{raw_pkg_name}")
                     else:
-                        # Ak je to git+https://, ponecháme originál
                         dependencies.append(direct_spec)
                     continue
+
+            # Fallback na package_origins, ak by dist-info chýbal
+            if norm in package_origins:
+                dependencies.append(f"{pkg_spec_base} @ {package_origins[norm]}")
+                continue
 
             version = info.get("version") or installed_versions.get(norm)
             if version and version != "unknown":
@@ -239,6 +244,7 @@ class ReqTomlService:
         req_extras = state_data.get("requirements_extras_bound", {})
         linker_bounds = state_data.get("linker_packages_bound", {})
         editable_bounds = state_data.get("editable_packages_bound", {})
+        package_origins = state_data.get("package_origins", {})
         flat_index = master_data.get("flat_index", {})
 
         out = []
@@ -310,6 +316,13 @@ class ReqTomlService:
                         out.append(f'"{p_pkg}" = [{c_fmt}]')
                 out.append("")
 
+        out.append("# --- Evidencia pôvodu balíčkov (Git / URL / Archívy mimo PyPI) ---")
+        out.append("[tool.venvhub.state.package_origins]")
+        if package_origins:
+            for p_norm, origin_spec in sorted(package_origins.items()):
+                out.append(f'"{p_norm}" = "{origin_spec}"')
+        out.append("")
+
         out.append("# --- Kompletný odtlačok všetkých nainštalovaných verzií na disku ---")
         out.append("[tool.venvhub.locked_versions]")
         for norm_p, p_info in sorted(flat_index.items()):
@@ -324,7 +337,7 @@ class ReqTomlService:
     def export_to_toml(
         cls,
         venv_path: str,
-        target_file_path: str, # <--- Toto je presná absolútna cesta, kam sa to zapíše
+        target_file_path: str,
         master_data: dict,
         project_name: str = "my-project",
         selected_packages: Optional[list[str]] = None,
@@ -362,20 +375,16 @@ class ReqTomlService:
         deps_formatted = "\n".join([f'    "{d}",' for d in deps])
         venv_name = os.path.basename(os.path.normpath(venv_path))
 
-        # 1. Cesta k priečinku, kam sa ukladá toml
         abs_target_path = os.path.abspath(target_file_path)
         target_dir = os.path.dirname(abs_target_path)
 
-        # 2. Overenie, či tam README skutočne je (ak nie je, nezapíše sa NIČ)
         has_readme = any(os.path.isfile(os.path.join(target_dir, f)) for f in ["README.md", "README.rst", "README.txt", "README"])
         readme_line = 'readme = "README.md"\n' if has_readme else ""
 
-        # 3. Sanitizácia názvu
         clean_name = re.sub(r"[^a-zA-Z0-9._-]+", "-", project_name).strip("-._")
         if not clean_name:
             clean_name = "project"
 
-        # 4. Zistenie Python verzie
         py_ver = CoreBridge.get_venv_python_version(venv_path)
         requires_py_line = f'requires-python = ">={py_ver}"\n' if py_ver else ""
 
@@ -397,7 +406,6 @@ description = "Exported from VenvHub Pro (Full Locked Environment)"
             toml_content += capsule
 
         try:
-            # KĽÚČOVÁ OPRAVA: Vynútenie zápisu presne na dodanú absolútnu cestu target_file_path
             abs_target_path = os.path.abspath(target_file_path)
             target_dir = os.path.dirname(abs_target_path)
             os.makedirs(target_dir, exist_ok=True)
