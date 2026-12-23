@@ -1,6 +1,7 @@
 #----------------------------------------------------
 # Súbor: core/logic/sluzby/security/security_worker.py
 # Autonómny bezpečnostný worker pre VenvHub.
+# Podporuje unifikované knižnice (ScanReport/List) aj starší Dict formát.
 #----------------------------------------------------
 
 import os
@@ -16,7 +17,7 @@ from core.logic.button.pip.load_list import LoadListHandler
 class SecurityScanWorker(QThread):
     progress_msg = pyqtSignal(str)
     packages_loaded = pyqtSignal(list)   # HNEĎ odovzdá načítané balíčky oknu
-    finished_signal = pyqtSignal(dict)    # Odovzdá finálne vyhodnotenie zraniteľností
+    finished_signal = pyqtSignal(dict)   # Odovzdá finálne vyhodnotenie zraniteľností
 
     def __init__(
         self,
@@ -34,16 +35,16 @@ class SecurityScanWorker(QThread):
 
     def run(self):
         try:
-            # 1. Získanie zoznamu balíčkov priamo cez LoadListHandler
+            # 1. Získanie zoznamu balíčkov
             scan_packages: list[tuple[str, str]] = []
-            
+
             if self.packages:
                 scan_packages = self.packages
             else:
                 self.progress_msg.emit("Načítavam zoznam balíčkov z prostredia...")
                 manager_type = getattr(self.core, "package_manager", "pip") if self.core else "pip"
                 raw_list = LoadListHandler.get_packages(self.venv_path, manager_type) or []
-                
+
                 for item in raw_list:
                     name = str(item.get("name", "")).strip()
                     ver = str(item.get("version", "")).strip()
@@ -62,10 +63,10 @@ class SecurityScanWorker(QThread):
                 })
                 return
 
-            # 2. OKAMŽITE pošleme balíčky do okna, aby naplnilo tabuľku!
+            # 2. OKAMŽITE pošleme balíčky do okna, aby naplnilo tabuľku
             self.packages_loaded.emit(scan_packages)
 
-            # 3. Získanie poskytovateľa auditu
+            # 3. Získanie poskytovateľa auditu z registra
             provider = SecurityRegistry.get_provider(self.provider_id)
             if not provider:
                 self._emit_error(f"Poskytovateľ auditu '{self.provider_id}' nie je registrovaný.")
@@ -86,29 +87,74 @@ class SecurityScanWorker(QThread):
                 progress_callback=self.progress_msg.emit
             )
 
+            # Ak poskytovateľ vrátil priamo objekt ScanReport namiesto slovníka
+            if hasattr(raw_result, "to_dict"):
+                raw_result = raw_result.to_dict()
+
+            if not isinstance(raw_result, dict):
+                self._emit_error("Poskytovateľ vrátil neplatný dátový formát.")
+                return
+
             if raw_result.get("status") == "ERROR":
                 self._emit_error(raw_result.get("error_message", "Chyba audítora."))
                 return
 
-            vuln_dict = raw_result.get("packages", {})
+            # 5. Bezpečná normalizácia výstupu (podpora pre List zo ScanReport aj Dict)
+            raw_packages = raw_result.get("packages", [])
+            vuln_lookup: dict[str, dict] = {}
 
-            # 5. Zjednotenie VŠETKÝCH balíčkov (bezpečné aj zraniteľné)
+            if isinstance(raw_packages, list):
+                for item in raw_packages:
+                    if isinstance(item, dict):
+                        p_name = str(item.get("package_name", "")).strip().lower()
+                        if p_name:
+                            vuln_lookup[p_name] = item
+            elif isinstance(raw_packages, dict):
+                for k, item in raw_packages.items():
+                    if isinstance(item, dict):
+                        vuln_lookup[str(k).strip().lower()] = item
+
+            # 6. Zjednotenie VŠETKÝCH balíčkov (bezpečné aj zraniteľné)
             unified_packages = {}
             vuln_count = 0
 
             for pkg_name, installed_ver in scan_packages:
                 low_name = pkg_name.lower()
-                vuln_info = vuln_dict.get(pkg_name) or vuln_dict.get(low_name)
+                vuln_info = vuln_lookup.get(low_name)
 
-                if vuln_info and vuln_info.get("status") == "VULNERABLE":
+                # Overenie zraniteľnosti
+                is_vuln = False
+                vulns_list = []
+                if vuln_info:
+                    status_val = str(vuln_info.get("status", "")).upper()
+                    vulns_list = vuln_info.get("vulnerabilities") or vuln_info.get("vulns") or []
+                    if status_val == "VULNERABLE" or len(vulns_list) > 0:
+                        is_vuln = True
+
+                if is_vuln and vuln_info:
                     vuln_count += 1
+
+                    # Vyhľadanie opravenej verzie (fixed_version)
+                    fixed_ver = vuln_info.get("fixed_version", "")
+                    if not fixed_ver and vulns_list:
+                        for v in vulns_list:
+                            f = v.get("fixed_version") if isinstance(v, dict) else getattr(v, "fixed_version", "")
+                            if f:
+                                fixed_ver = f
+                                break
+
+                    # Získanie závažnosti (podpora max_severity aj severity)
+                    sev = vuln_info.get("max_severity") or vuln_info.get("severity") or "MEDIUM"
+                    if hasattr(sev, "value"):
+                        sev = sev.value
+
                     unified_packages[low_name] = {
                         "package_name": pkg_name,
                         "installed_version": installed_ver,
                         "status": "VULNERABLE",
-                        "severity": vuln_info.get("severity", "MEDIUM"),
-                        "fixed_version": vuln_info.get("fixed_version", ""),
-                        "vulns": vuln_info.get("vulns", [])
+                        "severity": str(sev).upper(),
+                        "fixed_version": str(fixed_ver),
+                        "vulns": [v.to_dict() if hasattr(v, "to_dict") else v for v in vulns_list]
                     }
                 else:
                     unified_packages[low_name] = {

@@ -33,7 +33,6 @@ class PythonRuntimeInfo:
 
     def to_dict(self) -> dict:
         """Serializácia pre Bridge a spätnú kompatibilitu."""
-        # Názov pre zobrazenie sa generuje odvodením zo stavov, nie hardkódom
         if self.origin == PythonOrigin.LOCAL:
             folder_name = os.path.basename(os.path.dirname(self.path))
             display = f"[Local] {folder_name}"
@@ -62,7 +61,7 @@ class PythonDetector:
     _cached_runtimes: list[PythonRuntimeInfo] | None = None
     _active_python_path: str | None = None
     _detector_status: PythonDetectorStatus = PythonDetectorStatus.SUCCESS
-    
+
     _target_environments_cache: dict = {}
 
     _lock = threading.RLock()
@@ -86,20 +85,20 @@ class PythonDetector:
     @classmethod
     def get_pep508_environment(cls, python_path: str) -> dict | None:
         """
-        Zistí PEP-508 environment parametre (sys_platform, python_version...) 
+        Zistí PEP-508 environment parametre (sys_platform, python_version...)
         z konkrétneho Python interpretra. Výsledky kešuje pre maximálny výkon.
         """
         if not python_path or not os.path.exists(python_path):
             return None
 
         canonical = os.path.realpath(os.path.normpath(python_path))
-        
+
         with cls._lock:
             if canonical in cls._target_environments_cache:
                 return cls._target_environments_cache[canonical]
 
             script = "import json; from packaging.markers import default_environment; print(json.dumps(default_environment()))"
-            
+
             try:
                 CREATE_NO_WINDOW = 0x08000000 if os.name == 'nt' else 0
                 res = subprocess.run(
@@ -112,7 +111,7 @@ class PythonDetector:
                     return env_data
             except Exception:
                 pass
-            
+
             return None
 
     # =========================================================================
@@ -130,23 +129,41 @@ class PythonDetector:
         if not os.path.exists(cfg_path):
             return fallback
 
+        norm_venv = os.path.normcase(os.path.realpath(os.path.normpath(venv_path)))
+
         for _ in range(3):
             try:
+                home_dir = ""
+                exe_val = ""
                 with open(cfg_path, "r", encoding="utf-8-sig", errors="replace") as f:
                     for line in f:
-                        if line.strip().startswith("home ="):
-                            parts = line.strip().split("=", 1)
-                            if len(parts) > 1:
-                                home_dir = parts[1].strip()
-                                candidates = (
-                                    ["python.exe", "pythonw.exe"]
-                                    if os.name == "nt"
-                                    else ["python3", "python"]
-                                )
-                                for cand in candidates:
-                                    target = os.path.join(home_dir, cand)
-                                    if os.path.isfile(target):
-                                        return os.path.normpath(target)
+                        if "=" not in line:
+                            continue
+                        key, val = line.split("=", 1)
+                        k = key.strip().lower()
+                        v = val.strip()
+                        if k == "home":
+                            home_dir = v
+                        elif k == "executable":
+                            exe_val = v
+
+                # 1. Ak je v pyvenv.cfg priamy executable mimo samotného venvu
+                if exe_val and os.path.isfile(exe_val):
+                    real_exe = os.path.normcase(os.path.realpath(exe_val))
+                    if not real_exe.startswith(norm_venv + os.sep):
+                        return os.path.normpath(exe_val)
+
+                # 2. Štandardné hľadanie v home priečinku
+                if home_dir:
+                    candidates = (
+                        ["python.exe", "pythonw.exe"]
+                        if os.name == "nt"
+                        else ["python3", "python"]
+                    )
+                    for cand in candidates:
+                        target = os.path.join(home_dir, cand)
+                        if os.path.isfile(target):
+                            return os.path.normpath(target)
                 break
             except (PermissionError, OSError):
                 time.sleep(0.05)
@@ -195,7 +212,6 @@ class PythonDetector:
                 version_str = cls._probe_version(canonical)
                 is_valid = bool(version_str)
 
-                # Ak je runtime neplatný (napr. pád pri --version), nastavíme presný stav chyby
                 effective_pip_status = pip_status if is_valid else PythonPipStatus.ERROR
 
                 discovered.append(PythonRuntimeInfo(
@@ -246,15 +262,15 @@ class PythonDetector:
             return [r.to_dict() for r in cls._cached_runtimes]
 
     # =========================================================================
-    # 4. OS-ŠPECIFICKÉ SKENERY (Čistá detekcia bez stringov)
+    # 4. OS-ŠPECIFICKÉ SKENERY (Multiplatformové: Win / Linux / macOS)
     # =========================================================================
 
     @staticmethod
     def _scan_windows(register_callback) -> None:
-        """Detekcia na Windows cez py.exe launcher + štandardné cesty."""
+        """Detekcia na Windows cez py.exe launcher + štandardné a pymanager/uv cesty."""
         CREATE_NO_WINDOW = 0x08000000
 
-        # 1. py launcher
+        # 1. py launcher (podpora starého -V:3.xx aj nového -V:PythonCore/3.15-64 formátu)
         try:
             out = subprocess.check_output(
                 ["py", "--list-paths"],
@@ -264,51 +280,79 @@ class PythonDetector:
                 timeout=3.0
             )
             for line in out.strip().splitlines():
-                match = re.search(r'-V:[\d\.]+.*?\s+([a-zA-Z]:\\.*)', line)
+                match = re.search(r'([a-zA-Z]:\\[^\r\n"]*?\.exe)\s*$', line.strip(), re.IGNORECASE)
                 if match:
                     exe = match.group(1).strip()
-                    register_callback(exe, PythonOrigin.SYSTEM, PythonPipStatus.OK)
+                    if os.path.isfile(exe):
+                        register_callback(exe, PythonOrigin.SYSTEM, PythonPipStatus.OK)
         except Exception:
             pass
 
-        # 2. Priečinky inštalácií
-        roots = [
-            os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "Python"),
-            os.environ.get("ProgramFiles", "C:\\Program Files"),
-            os.environ.get("ProgramFiles(x86)", "C:\\Program Files (x86)")
-        ]
-        for root in roots:
-            if root and os.path.exists(root):
-                for p in glob.glob(os.path.join(root, "*Python*", "python.exe")):
-                    if os.path.isfile(p):
-                        register_callback(p, PythonOrigin.SYSTEM, PythonPipStatus.OK)
+        # 2. Priečinky inštalácií (python.org, Python Install Manager, uv)
+        local_app = os.environ.get("LOCALAPPDATA", "")
+        roaming_app = os.environ.get("APPDATA", "")
+        prog_files = os.environ.get("ProgramFiles", "C:\\Program Files")
+        prog_files_x86 = os.environ.get("ProgramFiles(x86)", "C:\\Program Files (x86)")
+
+        patterns = []
+        for r in (os.path.join(local_app, "Programs", "Python"), prog_files, prog_files_x86):
+            if r and os.path.exists(r):
+                patterns.append(os.path.join(r, "*Python*", "python.exe"))
+
+        if local_app:
+            py_mgr_dir = os.path.join(local_app, "Python")
+            if os.path.exists(py_mgr_dir):
+                patterns.append(os.path.join(py_mgr_dir, "*", "python.exe"))
+            uv_local = os.path.join(local_app, "uv", "python")
+            if os.path.exists(uv_local):
+                patterns.append(os.path.join(uv_local, "*", "python.exe"))
+
+        if roaming_app:
+            uv_roam = os.path.join(roaming_app, "uv", "python")
+            if os.path.exists(uv_roam):
+                patterns.append(os.path.join(uv_roam, "*", "python.exe"))
+
+        for pat in patterns:
+            for p in glob.glob(pat):
+                if os.path.isfile(p):
+                    register_callback(p, PythonOrigin.SYSTEM, PythonPipStatus.OK)
 
     @staticmethod
     def _scan_linux(register_callback) -> None:
-        """Detekcia na Linuxe cez PATH a známe binárne zložky."""
+        """Detekcia na Linuxe cez PATH, známe binárne zložky, pyenv a uv."""
+        xdg_data = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
         search_dirs = [
             "/usr/bin",
             "/usr/local/bin",
             os.path.expanduser("~/.local/bin"),
-            os.path.expanduser("~/.pyenv/shims")
+            os.path.expanduser("~/.pyenv/shims"),
         ]
+        glob_patterns = [
+            os.path.expanduser("~/.pyenv/versions/*/bin"),
+            os.path.join(xdg_data, "uv", "python", "*", "bin"),
+            "/opt/python/*/bin",
+        ]
+        for gp in glob_patterns:
+            search_dirs.extend(glob.glob(gp))
+
         candidates = set()
         for d in search_dirs:
-            if os.path.exists(d):
+            if os.path.isdir(d):
                 for p in glob.glob(os.path.join(d, "python3*")):
-                    if re.match(r"^python3(?:\.\d+)?$", os.path.basename(p)) and os.path.isfile(p):
+                    if re.match(r"^python3(?:\.\d+t?)?$", os.path.basename(p)) and os.path.isfile(p):
                         candidates.add(p)
 
-        which_py3 = shutil.which("python3")
-        if which_py3:
-            candidates.add(which_py3)
+        for cmd_name in ("python3", "python"):
+            found = shutil.which(cmd_name)
+            if found:
+                candidates.add(found)
 
         for p in sorted(candidates):
             register_callback(p, PythonOrigin.SYSTEM, PythonPipStatus.OK)
 
     @staticmethod
     def _scan_macos(register_callback) -> None:
-        """Detekcia na macOS cez Homebrew, Frameworks a systémové cesty."""
+        """Detekcia na macOS cez Homebrew, Frameworks, pyenv a uv."""
         search_dirs = [
             "/opt/homebrew/bin",
             "/usr/local/bin",
@@ -317,17 +361,19 @@ class PythonDetector:
             os.path.expanduser("~/.local/bin"),
             "/usr/bin"
         ]
+        search_dirs.extend(glob.glob(os.path.expanduser("~/.local/share/uv/python/*/bin")))
+
         candidates = set()
         for d in search_dirs:
             if not os.path.exists(d):
                 continue
             if "Python.framework" in d:
                 for fw_exe in glob.glob(os.path.join(d, "*", "bin", "python3*")):
-                    if re.match(r"^python3(?:\.\d+)?$", os.path.basename(fw_exe)) and os.path.isfile(fw_exe):
+                    if re.match(r"^python3(?:\.\d+t?)?$", os.path.basename(fw_exe)) and os.path.isfile(fw_exe):
                         candidates.add(fw_exe)
             else:
                 for p in glob.glob(os.path.join(d, "python3*")):
-                    if re.match(r"^python3(?:\.\d+)?$", os.path.basename(p)) and os.path.isfile(p):
+                    if re.match(r"^python3(?:\.\d+t?)?$", os.path.basename(p)) and os.path.isfile(p):
                         candidates.add(p)
 
         for p in sorted(candidates):
@@ -353,7 +399,6 @@ class PythonDetector:
                     for rel in candidates:
                         target = os.path.join(sub, rel)
                         if os.path.isfile(target):
-                            # Lokálne embed interpretre idú do stavu CHECKING (pip sa overí neskôr)
                             register_callback(target, PythonOrigin.LOCAL, PythonPipStatus.CHECKING)
                             break
         except Exception as e:
@@ -385,9 +430,9 @@ class PythonDetector:
 
     @classmethod
     def add_local_python(
-        cls, 
-        folder_name: str, 
-        python_path: str, 
+        cls,
+        folder_name: str,
+        python_path: str,
         pip_status: PythonPipStatus | str = PythonPipStatus.OK
     ) -> None:
         """Pridá lokálny runtime s explicitným Enumom stavu."""
@@ -398,7 +443,6 @@ class PythonDetector:
             norm_status = PythonPipStatus(pip_status) if isinstance(pip_status, str) else pip_status
             norm_path = os.path.realpath(os.path.normpath(python_path))
 
-            # Aktualizácia ak už existuje
             updated = []
             found = False
             for r in cls._cached_runtimes:
@@ -433,7 +477,7 @@ class PythonDetector:
             if cls._cached_runtimes:
                 target = os.path.realpath(os.path.normpath(python_path)).lower()
                 cls._cached_runtimes = [
-                    r for r in cls._cached_runtimes 
+                    r for r in cls._cached_runtimes
                     if os.path.realpath(r.path).lower() != target
                 ]
 

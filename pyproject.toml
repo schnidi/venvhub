@@ -1,0 +1,98 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "VenvHub_v2.6.14"
+version = "0.1.0"
+description = "Exported from VenvHub Pro (Full Locked Environment)"
+requires-python = ">=3.13"
+dependencies = [
+    "altgraph==0.17.5",
+    "certifi==2026.11.20",
+    "charset_normalizer==3.5.3",
+    "idna==3.21",
+    "pefile==2024.8.26",
+    "pillow==13.0.0",
+    "psutil==7.2.2",
+    "pyinstaller==6.22.3",
+    "pyinstaller_hooks_contrib==2026.11",
+    "pyside6==6.12.1",
+    "pyside6_addons==6.12.1",
+    "pyside6_essentials==6.12.1",
+    "pyside6_pdf==6.12.1.140",
+    "pyside6_webengine==6.12.1.140",
+    "pywin32_ctypes==0.2.3",
+    "reportlab==5.1.3",
+    "requests==2.34.2",
+    "shiboken6==6.12.1",
+    "urllib3==2.8.0",
+    "uv==0.13.13",
+]
+
+# =============================================================================
+# VENVHUB GENETIC CAPSULE (Iba pre VenvHub Pro - ostatné nástroje ignorujú)
+# =============================================================================
+
+[tool.venvhub]
+schema_version = "1.0"
+generated_at = "2026-12-09 13:11:02"
+source_venv = "VenvHub_v2.6.14_system"
+python_version = "3.13.3"
+
+# --- ODSEPAROVANÝ LOKÁLNY LINKER (Závislosti vývojových modulov) ---
+[tool.venvhub.linker]
+
+[tool.venvhub.state]
+system_packages = [
+    "packaging",
+    "pip",
+    "setuptools",
+    "wheel",
+]
+explicit = []
+requirements_cache = [
+    "psutil",
+    "pyinstaller",
+    "pyside6",
+    "reportlab",
+    "requests",
+    "uv",
+]
+
+[tool.venvhub.state.explicit_extras_bound]
+
+[tool.venvhub.state.requirements_extras_bound]
+
+# --- Editovateľné balíčky (pip -e) s relatívnymi cestami ---
+[tool.venvhub.state.editable_packages_bound]
+
+# --- Evidencia pôvodu balíčkov (Git / URL / Archívy mimo PyPI) ---
+[tool.venvhub.state.package_origins]
+
+# --- Kompletný odtlačok všetkých nainštalovaných verzií na disku ---
+[tool.venvhub.locked_versions]
+"altgraph" = "0.17.5"
+"certifi" = "2026.11.20"
+"charset-normalizer" = "3.5.3"
+"idna" = "3.21"
+"packaging" = "26.4"
+"pefile" = "2024.8.26"
+"pillow" = "13.0.0"
+"pip" = "25.0.1"
+"psutil" = "7.2.2"
+"pyinstaller" = "6.22.3"
+"pyinstaller-hooks-contrib" = "2026.11"
+"pyside6" = "6.12.1"
+"pyside6-addons" = "6.12.1"
+"pyside6-essentials" = "6.12.1"
+"pyside6-pdf" = "6.12.1.140"
+"pyside6-webengine" = "6.12.1.140"
+"pywin32-ctypes" = "0.2.3"
+"reportlab" = "5.1.3"
+"requests" = "2.34.2"
+"setuptools" = "84.2.1"
+"shiboken6" = "6.12.1"
+"urllib3" = "2.8.0"
+"uv" = "0.13.13"
+"wheel" = "0.48.0"

@@ -6,14 +6,15 @@
 
 import os
 import json
+import re
 from datetime import datetime
 from enum import Enum
 from typing import Optional, Callable, Any
 
+from core._path import Paths
 from core.logic.sluzby.apt_logic import AptLogic
 from core.logic.sluzby.language_bridge import LanguageBridge
-from core.core_bridge import CoreBridge  
-import re  
+from core.core_bridge import CoreBridge
 
 
 def _tr(key: str, default: str, **kwargs) -> str:
@@ -34,6 +35,30 @@ class TomlExportStatus(str, Enum):
 
 
 class ReqTomlService:
+
+    @staticmethod
+    def _get_full_python_version(venv_path: Optional[str]) -> str:
+        """Získa presnú plnú verziu Pythonu (napr. 3.13.3) z pyvenv.cfg so zálohou na CoreBridge."""
+        if not venv_path:
+            return ""
+
+        cfg_path = Paths.get_pyvenv_cfg_path(venv_path)
+        if os.path.isfile(cfg_path):
+            try:
+                with open(cfg_path, "r", encoding="utf-8-sig", errors="replace") as f:
+                    content = f.read()
+                match = re.search(r'^version\s*=\s*(\d+\.\d+(?:\.\d+)?)', content, re.MULTILINE)
+                if not match:
+                    match = re.search(r'^version_info\s*=\s*(\d+\.\d+(?:\.\d+)?)', content, re.MULTILINE)
+                if match:
+                    return match.group(1)
+            except Exception:
+                pass
+
+        try:
+            return str(CoreBridge.get_venv_python_version(venv_path) or "").strip()
+        except Exception:
+            return ""
 
     @staticmethod
     def _get_direct_url_spec(dist_info_path: str, norm_pkg_name: str) -> Optional[str]:
@@ -130,7 +155,7 @@ class ReqTomlService:
 
         graph = master_data.get("graph") or AptLogic.get_dependency_graph(venv_path) or {}
         project_roots = req_cache | explicit_pkgs | {AptLogic._normalize(k) for k in editable_bounds.keys()}
-        
+
         if selected_packages is not None and len(selected_packages) > 0:
             project_roots = {AptLogic._normalize(p) for p in selected_packages}
 
@@ -233,9 +258,15 @@ class ReqTomlService:
         return "".join(lines)
 
     @classmethod
-    def _build_venvhub_capsule_section(cls, master_data: dict, venv_name: str) -> str:
+    def _build_venvhub_capsule_section(
+        cls,
+        master_data: dict,
+        venv_name: str,
+        venv_path: Optional[str] = None,
+    ) -> str:
         state_data = master_data.get("state_data", {})
         now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        py_full_ver = cls._get_full_python_version(venv_path)
 
         system_pkgs = state_data.get("system_packages") or []
         explicit_pkgs = state_data.get("explicit", [])
@@ -255,7 +286,10 @@ class ReqTomlService:
         out.append("[tool.venvhub]")
         out.append('schema_version = "1.0"')
         out.append(f'generated_at = "{now_str}"')
-        out.append(f'source_venv = "{venv_name}"\n')
+        out.append(f'source_venv = "{venv_name}"')
+        if py_full_ver:
+            out.append(f'python_version = "{py_full_ver}"')
+        out.append("")
 
         out.append("# --- ODSEPAROVANÝ LOKÁLNY LINKER (Závislosti vývojových modulov) ---")
         if not linker_bounds:
@@ -264,13 +298,13 @@ class ReqTomlService:
             for mod_name, mod_info in sorted(linker_bounds.items()):
                 out.append(f'[tool.venvhub.linker."{mod_name}"]')
                 pkgs = mod_info.get("packages", [])
-                
+
                 locked_mod_pkgs = []
                 for p in pkgs:
                     norm_p = AptLogic._normalize(p)
                     ver = flat_index.get(norm_p, {}).get("version", "")
                     locked_mod_pkgs.append(f"{p}=={ver}" if ver and ver != "unknown" else p)
-                
+
                 out.append(f"packages = {cls._format_toml_array(locked_mod_pkgs, indent_spaces=4)}")
 
                 ex_bound = mod_info.get("extras_bound", {})
@@ -402,7 +436,7 @@ description = "Exported from VenvHub Pro (Full Locked Environment)"
 """
 
         if include_venvhub_capsule:
-            capsule = cls._build_venvhub_capsule_section(master_data, venv_name)
+            capsule = cls._build_venvhub_capsule_section(master_data, venv_name, venv_path=venv_path)
             toml_content += capsule
 
         try:
@@ -414,7 +448,7 @@ description = "Exported from VenvHub Pro (Full Locked Environment)"
                 f.write(toml_content)
 
             success_msg = _tr(
-                "toml_export_log_success", 
+                "toml_export_log_success",
                 "✅ [TOML Export] Súbor '{filename}' úspešne vytvorený ({count} zamknutých balíčkov + VenvHub kapsula).",
                 filename=os.path.basename(abs_target_path),
                 count=len(deps)

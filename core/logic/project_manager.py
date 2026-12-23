@@ -475,8 +475,11 @@ class ProjectCore:
         if os.path.exists(cfg_path):
             try:
                 with open(cfg_path, 'r', encoding='utf-8') as f:
-                    match = re.search(r'version\s*=\s*([\d\.]+)', f.read())
-                    return match.group(1) if match else "???"
+                    content = f.read()
+                match = re.search(r'^version\s*=\s*(\d+\.\d+(?:\.\d+)?)', content, re.MULTILINE)
+                if not match:
+                    match = re.search(r'^version_info\s*=\s*(\d+\.\d+(?:\.\d+)?)', content, re.MULTILINE)
+                return match.group(1) if match else "???"
             except Exception:
                 return "???"
         return "???"

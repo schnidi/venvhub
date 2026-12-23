@@ -1,0 +1,1071 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VenvHub Pro v2.6.09 — Kompletná mapa vetiev a volaní</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --bg-card: #161a22;
+    --bg-node: #1c222d;
+    --bg-hover: #242c3a;
+    --border: #2c3444;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --green: #4ade80;
+    --orange: #fb923c;
+    --purple: #c084fc;
+    --red: #f87171;
+    --yellow: #facc15;
+    --pink: #f472b6;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+  }
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    background: rgba(15, 17, 21, 0.94);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--border);
+    padding: 14px 22px;
+  }
+  .top-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+    justify-content: space-between;
+  }
+  h1 {
+    margin: 0;
+    font-size: 19px;
+    color: var(--accent);
+    letter-spacing: 0.3px;
+  }
+  .subtitle {
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    margin-top: 10px;
+  }
+  input[type="search"] {
+    flex: 1 1 280px;
+    max-width: 440px;
+    background: var(--bg-card);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 7px 12px;
+    font-size: 13px;
+    outline: none;
+  }
+  input[type="search"]:focus {
+    border-color: var(--accent);
+  }
+  button {
+    background: var(--bg-node);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 11px;
+    font-size: 12px;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  button:hover { background: var(--bg-hover); border-color: var(--accent); }
+  button.active {
+    background: #0c4a6e;
+    border-color: var(--accent);
+    color: #fff;
+    font-weight: 600;
+  }
+  .filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 10px;
+  }
+  main {
+    max-width: 1420px;
+    margin: 18px auto 60px;
+    padding: 0 20px;
+  }
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+    gap: 10px;
+    margin-bottom: 18px;
+  }
+  .stat-box {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 14px;
+  }
+  .stat-box strong { display: block; font-size: 18px; color: var(--accent); }
+  .stat-box span { font-size: 12px; color: var(--muted); }
+
+  .branch-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    margin-bottom: 14px;
+    overflow: hidden;
+  }
+  .branch-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px;
+    background: var(--bg-node);
+    cursor: pointer;
+    user-select: none;
+    border-bottom: 1px solid transparent;
+  }
+  .branch-card.open > .branch-header {
+    border-bottom-color: var(--border);
+  }
+  .branch-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 600;
+    font-size: 15px;
+  }
+  .branch-meta {
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .branch-body {
+    display: none;
+    padding: 14px 16px;
+  }
+  .branch-card.open > .branch-body {
+    display: block;
+  }
+
+  .tree, .tree ul {
+    list-style: none;
+    margin: 0;
+    padding-left: 20px;
+    position: relative;
+  }
+  .tree { padding-left: 4px; }
+  .tree ul::before {
+    content: "";
+    position: absolute;
+    left: 7px;
+    top: 0;
+    bottom: 8px;
+    border-left: 1px dashed #3b465b;
+  }
+  .tree li {
+    position: relative;
+    margin: 6px 0;
+  }
+  .tree ul > li::before {
+    content: "";
+    position: absolute;
+    left: -13px;
+    top: 13px;
+    width: 12px;
+    border-top: 1px dashed #3b465b;
+  }
+  .node {
+    background: var(--bg-node);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--accent);
+    border-radius: 6px;
+    padding: 8px 11px;
+    font-size: 13px;
+  }
+  .node.entry { border-left-color: var(--yellow); }
+  .node.gui { border-left-color: var(--accent); }
+  .node.handler { border-left-color: var(--green); }
+  .node.bridge { border-left-color: var(--purple); }
+  .node.service { border-left-color: var(--orange); }
+  .node.worker { border-left-color: var(--pink); }
+  .node.json { border-left-color: var(--red); }
+
+  .node-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .file-path {
+    font-family: Consolas, "Cascadia Code", monospace;
+    font-weight: 700;
+    color: #fff;
+    font-size: 12.5px;
+  }
+  .symbol {
+    font-family: Consolas, monospace;
+    color: var(--accent);
+    font-size: 12px;
+  }
+  .badge {
+    font-size: 10.5px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: #12161d;
+    color: var(--muted);
+    font-weight: 600;
+  }
+  .badge.entry { color: var(--yellow); border-color: rgba(250, 204, 21, 0.35); }
+  .badge.gui { color: var(--accent); border-color: rgba(56, 189, 248, 0.35); }
+  .badge.handler { color: var(--green); border-color: rgba(74, 222, 128, 0.35); }
+  .badge.bridge { color: var(--purple); border-color: rgba(192, 132, 252, 0.35); }
+  .badge.service { color: var(--orange); border-color: rgba(251, 146, 60, 0.35); }
+  .badge.worker { color: var(--pink); border-color: rgba(244, 114, 182, 0.35); }
+  .badge.json { color: var(--red); border-color: rgba(248, 113, 113, 0.35); }
+
+  .desc {
+    margin-top: 4px;
+    color: var(--muted);
+    font-size: 12.5px;
+  }
+  .desc b { color: var(--text); font-weight: 600; }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+    margin-top: 8px;
+  }
+  th, td {
+    text-align: left;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    vertical-align: top;
+  }
+  th {
+    background: #12161d;
+    color: var(--accent);
+  }
+  code {
+    font-family: Consolas, monospace;
+    background: #10141b;
+    padding: 1px 5px;
+    border-radius: 4px;
+    color: #93c5fd;
+    font-size: 12px;
+  }
+  .hidden { display: none !important; }
+  mark {
+    background: #854d0e;
+    color: #fef08a;
+    padding: 0 2px;
+    border-radius: 2px;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="top-row">
+    <div>
+      <h1>🗺️ VenvHub Pro v2.6.09 — Kompletná mapa vetiev, volaní a modulov</h1>
+      <div class="subtitle">Ktorý súbor volá ktorý, prečo sa volá a čo presne robí (Entry → GUI → Handlers → CoreBridge → Služby → JSON/OS)</div>
+    </div>
+    <div style="display:flex; gap:8px;">
+      <button onclick="toggleAll(true)">➕ Rozbaliť všetko</button>
+      <button onclick="toggleAll(false)">➖ Zbaliť všetko</button>
+    </div>
+  </div>
+  <div class="controls">
+    <input type="search" id="searchBox" placeholder="Hľadať súbor, triedu, metódu, JSON alebo popis (napr. actions.py, AptLogic, create.py, settings.json)...">
+  </div>
+  <div class="filters" id="filterBar">
+    <button class="active" data-cat="all">Všetko</button>
+    <button data-cat="boot">1. Štart &amp; Jadro</button>
+    <button data-cat="run">2. Spúšťanie Venv</button>
+    <button data-cat="multi">3. Multi-run &amp; Autostart</button>
+    <button data-cat="venv">4. Tvorba / Klon / Aktivácia / Mazanie</button>
+    <button data-cat="pip">5. Balíčky, APT, Linker, Strom, Snapshot</button>
+    <button data-cat="ide">6. IDE (VS Code / Cursor)</button>
+    <button data-cat="sec">7. Security Audit</button>
+    <button data-cat="build">8. PyInstaller Builder</button>
+    <button data-cat="pyinst">9. Local Python Installer</button>
+    <button data-cat="port">10. Portable &amp; Cesty &amp; JSON</button>
+    <button data-cat="infra">11. UI Infraštruktúra &amp; Utility</button>
+  </div>
+</header>
+
+<main>
+  <div class="stats">
+    <div class="stat-box"><strong>11 vetiev</strong><span>kompletné toky vykonávania</span></div>
+    <div class="stat-box"><strong>9 JSON/TOML úložísk</strong><span>konfigurácia, stav, profily, certifikáty</span></div>
+    <div class="stat-box"><strong>CoreBridge + 2 mosty</strong><span>LanguageBridge &amp; DialogBridge (0 cyklov)</span></div>
+    <div class="stat-box"><strong>Legenda vrstiev</strong><span>🟡 Entry · 🔵 GUI · 🟢 Handler · 🟣 Bridge · 🟠 Service · 🩷 Worker · 🔴 JSON</span></div>
+  </div>
+
+  <!-- ================= VETVA 1 ================= -->
+  <section class="branch-card open" data-cat="boot">
+    <div class="branch-header" onclick="toggleCard(this)">
+      <div class="branch-title">🟡 1. Štart aplikácie, inicializácia mostov a životný cyklus</div>
+      <div class="branch-meta">main.py → CoreBridge → ProjectCore → ProjectMiniBar → AutostartBooter</div>
+    </div>
+    <div class="branch-body">
+      <ul class="tree">
+        <li>
+          <div class="node entry">
+            <div class="node-head"><span class="badge entry">ENTRY</span><span class="file-path">main.py</span><span class="symbol">main()</span></div>
+            <div class="desc"><b>Čo a prečo:</b> Nastaví UTF-8 pre Windows konzolu (`SetConsoleOutputCP(65001)`), pridá koreň do `sys.path` a inicializuje celú aplikáciu v prísnom poradí bez cyklických importov. (Pozn.: <code>main-01.py</code> je staršia verzia bez nastavenia kódovania konzoly.)</div>
+          </div>
+          <ul>
+            <li>
+              <div class="node bridge">
+                <div class="node-head"><span class="badge bridge">BRIDGE</span><span class="file-path">core/core_bridge.py</span> + <span class="file-path">core/core_states.py</span> → <span class="file-path">core/logic/vscode_user/sluzby/ide_paths.py</span></div>
+                <div class="desc"><b>Prečo:</b> Zaregistruje statickú službu <code>CoreService.IDE_PATHS</code> (<code>IDEPaths</code>) ešte pred vznikom GUI. Ostatné služby sa neskôr načítajú cez lazy loading.</div>
+              </div>
+            </li>
+            <li>
+              <div class="node service">
+                <div class="node-head"><span class="badge service">COMPAT</span><span class="file-path">core/logic/pyqt_to_pyside.py</span><span class="symbol">setup_qt_environment()</span></div>
+                <div class="desc"><b>Prečo:</b> Overí, či je v prostredí <code>PyQt6</code>. Ak nie, zaregistruje do <code>sys.meta_path</code> zachytávač <code>PyQtToPySideFinder</code> + <code>_pyside_load_ui_mimic</code>, takže celý kód písaný pre PyQt6 pobeží aj na <code>PySide6</code>.</div>
+              </div>
+            </li>
+            <li>
+              <div class="node worker">
+                <div class="node-head"><span class="badge worker">DAEMON</span><span class="file-path">core/logic/ide_detector.py</span><span class="symbol">IDEDetector.start_listening()</span></div>
+                <div class="desc"><b>Prečo:</b> Okamžite preskenuje PATH, Windows Register a štandardné priečinky na prítomnosť <b>VS Code</b> a <b>Cursor AI</b>, výsledok drží v RAM a každé 2s obnovuje v daemon vlákne.</div>
+              </div>
+            </li>
+            <li>
+              <div class="node bridge">
+                <div class="node-head"><span class="badge bridge">DIALOG BRIDGE</span><span class="file-path">core/logic/sluzby/dialog_bridge.py</span> ← <span class="file-path">windows/custom_message_box.py</span> &amp; <span class="file-path">windows/progress_dialog.py</span></div>
+                <div class="desc"><b>Prečo:</b> Hneď po vytvorení <code>QApplication</code> zaregistruje GUI dialógy do jadrového mosta a spustí <code>audit()</code>. Logika v <code>core/</code> tak môže otvárať hlášky bez priameho importu <code>windows/</code>.</div>
+              </div>
+            </li>
+            <li>
+              <div class="node bridge">
+                <div class="node-head"><span class="badge bridge">LANG BRIDGE</span><span class="file-path">core/logic/sluzby/language/language_manager.py</span> → <span class="file-path">core/logic/sluzby/language_bridge.py</span> → <span class="file-path">core/core_bridge.py</span></div>
+                <div class="desc"><b>Prečo:</b> Vytvorí <code>LanguageManager</code>, zaregistruje ho do <code>LanguageBridge</code> aj <code>CoreBridge</code>, vykoná <code>CoreBridge.audit_services()</code> a načíta preklady (<code>translations/*.json</code>).</div>
+              </div>
+            </li>
+            <li>
+              <div class="node service">
+                <div class="node-head"><span class="badge service">ABOUT &amp; LOCK</span><span class="file-path">core/logic/sluzby/about_logic.py</span> &amp; <span class="file-path">core/single_instance.py</span> &amp; <span class="file-path">core/logic/sluzby/github_update.py</span></div>
+                <div class="desc"><b>Prečo:</b> Zaregistruje <code>AboutDialog</code>; cez <code>SingleInstance</code> (<code>QLocalServer</code>/<code>QLocalSocket</code>) zabráni spusteniu 2. inštancie (pošle <code>WAKE_UP</code> existujúcemu oknu); na pozadí spustí <code>GitHubUpdate.check_for_updates()</code>.</div>
+              </div>
+            </li>
+            <li>
+              <div class="node service">
+                <div class="node-head"><span class="badge service">CORE DATA</span><span class="file-path">core/logic/project_manager.py</span><span class="symbol">ProjectCore()</span></div>
+                <div class="desc"><b>Prečo:</b> Načíta <code>venv_hub_pro_config.json</code> (cez <code>Paths.get_config_file_path()</code>), dekóduje UUID disky v portable režime, prečistí neexistujúce projekty/skripty, opraví prenosné IDE cesty a cez <code>CoreBridge.get_installed_pythons(force_refresh=True)</code> predhreje zoznam Pythonov.</div>
+              </div>
+            </li>
+            <li>
+              <div class="node gui">
+                <div class="node-head"><span class="badge gui">MAIN WIDGET</span><span class="file-path">windows/widget.py</span><span class="symbol">ProjectMiniBar(core)</span> + <span class="file-path">core/logic/skin_manager.py</span></div>
+                <div class="desc"><b>Prečo:</b> Aplikuje aktívnu QSS tému (<code>SkinManager.apply_skin</code>) a zobrazí plávajúci MiniBar (s vnoreným <code>QuickSettingsWindow</code>). Pri štarte spustí aj <code>AutostartBooter.run_autostart_groups(core)</code>.</div>
+              </div>
+            </li>
+          </ul>
+        </li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ================= VETVA 2 ================= -->
+  <section class="branch-card open" data-cat="run">
+    <div class="branch-header" onclick="toggleCard(this)">
+      <div class="branch-title">🟢 2. Spúšťanie venvu a skriptov (MiniBar, Správca, Terminál, Silent)</div>
+      <div class="branch-meta">WidgetDispatcher / RowActionHandler → ActionHandler → .bat / Popen → ProcessRegistry</div>
+    </div>
+    <div class="branch-body">
+      <ul class="tree">
+        <li>
+          <div class="node gui">
+            <div class="node-head"><span class="badge gui">UI</span><span class="file-path">windows/widget.py</span> (<span class="symbol">btn_play / btn_stop</span>) → <span class="file-path">core/logic/button/widget/widget_dispatcher.py</span></div>
+            <div class="desc"><b>Prečo:</b> Pri kliknutí na Play/Stop v MiniBare <code>WidgetDispatcher.handle_play</code> v Single režime overí existenciu projektu, venvu aj skriptu (<code>core.last_script</code>) cez <code>DialogBridge.warning</code> a rozhodne podľa <code>core.run_mode</code>.</div>
+          </div>
+          <ul>
+            <li>
+              <div class="node handler">
+                <div class="node-head"><span class="badge handler">HANDLER</span><span class="file-path">core/logic/button/manager/actions.py</span><span class="symbol">ActionHandler</span></div>
+                <div class="desc"><b>Hlavný spúšťač Single venvu:</b>
+                  <br>• <code>run_single_terminal(core)</code> → <code>start_terminal_process(project_path, venv_path, script)</code> → vytvorí cez <code>_build_run_bat()</code> dočasný <code>venvhub_run_*.bat</code> (<code>cd /d</code>, <code>call activate.bat</code>, <code>python "skript"</code>) a spustí <code>cmd.exe /k "bat"</code> s <code>CREATE_NEW_CONSOLE</code>.
+                  <br>• <code>run_single_silent(core)</code> → <code>start_silent_process()</code> → overí skript a spustí priamo <code>[venv/Scripts/python.exe, script_path]</code> s <code>CREATE_NO_WINDOW</code>.
+                  <br>• <code>open_terminal_only(project_path, venv_path)</code> → vytvorí <code>.bat</code> bez skriptu a otvorí aktívny terminál.
+                  <br>• <code>stop_single(venv_path)</code> / <code>stop_multiple(core, group)</code> → zabije procesy cez <code>process_registry</code>.
+                </div>
+              </div>
+              <ul>
+                <li>
+                  <div class="node bridge">
+                    <div class="node-head"><span class="badge bridge">GUARD</span><span class="file-path">core/core_bridge.py</span> → <span class="file-path">core/logic/sluzby/portability/portability_guard.py</span></div>
+                    <div class="desc"><b>Prečo:</b> Každá metóda v <code>ActionHandler</code> najprv volá <code>CoreBridge.verify_venv_access(venv_path)</code>. V portable režime zablokuje spustenie systémového venvu vytvoreného na inom PC.</div>
+                  </div>
+                </li>
+                <li>
+                  <div class="node service">
+                    <div class="node-head"><span class="badge service">PROCESS</span><span class="file-path">core/logic/process_registry.py</span><span class="symbol">ProcessRegistry &amp; ProcessWatchdog</span></div>
+                    <div class="desc"><b>Prečo:</b> Priradí spustený PID do Windows Job Objectu (<code>JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE</code>), zaregistruje ho pod normalizovanou cestou venvu a spustí daemon vlákno <code>ProcessWatchdog.watch()</code>, ktoré každých 0.5s kontroluje, či proces nespadol (notifikácie posiela na hlavné Qt vlákno cez <code>_RegistryNotifier</code>).</div>
+                  </div>
+                </li>
+              </ul>
+            </li>
+          </ul>
+        </li>
+        <li>
+          <div class="node gui">
+            <div class="node-head"><span class="badge gui">UI</span><span class="file-path">windows/manager.py</span> (<span class="symbol">_on_row_run / btn_stop</span>) → <span class="file-path">core/logic/button/manager/row_actions.py</span><span class="symbol">RowActionHandler</span></div>
+            <div class="desc"><b>Prečo:</b> Po kliknutí na ▶ v riadku tabuľky venvov nastaví venv ako predvolený (<code>ActivateHandler.set_default</code>), potom <code>RowActionHandler.run_venv</code> cez <code>process_registry.is_running</code> skontroluje, či už nebeží iný venv toho istého projektu (ak áno, spýta sa cez <code>CustomMessageBox</code>) a zavolá <code>ActionHandler</code>.</div>
+          </div>
+        </li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ================= VETVA 3 ================= -->
+  <section class="branch-card" data-cat="multi">
+    <div class="branch-header" onclick="toggleCard(this)">
+      <div class="branch-title">🩷 3. Multi-run skupiny, Autostart, Kotvy (Hook) a Auto-Respawn</div>
+      <div class="branch-meta">AutostartBooter / AutostartWindow → AutostartActionHandler → SekvenceStart → HookManager &amp; RespawnManager</div>
+    </div>
+    <div class="branch-body">
+      <ul class="tree">
+        <li>
+          <div class="node service">
+            <div class="node-head"><span class="badge service">BOOT</span><span class="file-path">core/logic/containers/logic/autostart_boot.py</span><span class="symbol">AutostartBooter</span></div>
+            <div class="desc"><b>Prečo:</b> Zavolané z <code>main.py</code>. Zaregistruje <code>central_watchdog_callback</code> do <code>process_registry</code> (beží aj keď je GUI zatvorené), prejde uložené JSONy v <code>autostart_multi/</code> cez <code>AutostartJsonManager</code>, skontroluje konflikty cez <code>MultiVenvChecker</code> a spustí skupiny s <code>autostart=true</code>. Pri páde (<code>ERROR*</code>) volá <code>RespawnManager.handle_crash</code>.</div>
+          </div>
+          <ul>
+            <li>
+              <div class="node handler">
+                <div class="node-head"><span class="badge handler">ORCHESTRATOR</span><span class="file-path">core/logic/containers/button/autostart_actions.py</span><span class="symbol">AutostartActionHandler &amp; AutostartLaunchWorker</span></div>
+                <div class="desc"><b>Prečo:</b> Overí <code>CoreBridge.verify_venv_access</code> pre každého člena skupiny, vynuluje počítadlá pádov cez <code>RespawnManager.reset_counts</code> a v samostatnom <code>QThread</code> spúšťa projekty sekvenčne cez <code>SekvenceStart</code>. Pri STOP kooperatívne zruší worker a zastaví bežiace procesy cez <code>ActionHandler.stop_multiple</code>.</div>
+              </div>
+              <ul>
+                <li>
+                  <div class="node worker">
+                    <div class="node-head"><span class="badge worker">SEQUENCE</span><span class="file-path">core/logic/containers/logic/sekvence_start.py</span><span class="symbol">SekvenceStart</span></div>
+                    <div class="desc"><b>Prečo:</b> Riadi 8 kombinácií troch parametrov (<b>Wait</b>, <b>Kotva</b>, <b>Respawn</b>). Pri čakaní (<code>_pockaj_sekundy</code>) sleduje, či predchádzajúce spustené programy nespadli (ak áno, čaká na reštart a odpočet vynuluje). Spúšťa cez <code>cmd.exe /k</code> alebo silent <code>Popen</code> a zapisuje vlastníctvo do <code>MultiVenvChecker.set_owner</code>.</div>
+                  </div>
+                  <ul>
+                    <li>
+                      <div class="node service">
+                        <div class="node-head"><span class="badge service">HOOK</span><span class="file-path">core/logic/containers/logic/hook.py</span><span class="symbol">HookManager</span></div>
+                        <div class="desc"><b>Prečo:</b> Vygeneruje premennú prostredia <code>VENVHUB_KOTVA</code> s cestou k súboru <code>ready_signal_*.hook</code> a v slučke čaká, kým ho spúšťaný skript vytvorí (dôkaz, že služba nabehla). Sleduje cez <code>process_registry</code> a zaregistrovaný checker z <code>RespawnManager</code>, či program medzitým definitívne nespadol.</div>
+                      </div>
+                    </li>
+                    <li>
+                      <div class="node worker">
+                        <div class="node-head"><span class="badge worker">RESPAWN</span><span class="file-path">core/logic/containers/logic/respawn_multi.py</span><span class="symbol">RespawnManager &amp; RespawnWorker</span></div>
+                        <div class="desc"><b>Prečo:</b> Počítadlo pádov (max 3 pokusy), zapisuje audit do <code>&lt;venv&gt;/crash_log.jsonl</code>, po 2s bezpečne zabije mŕtvy PID a znova spustí projekt so zachovaným <code>VENVHUB_KOTVA</code>.</div>
+                      </div>
+                    </li>
+                  </ul>
+                </li>
+              </ul>
+            </li>
+          </ul>
+        </li>
+        <li>
+          <div class="node gui">
+            <div class="node-head"><span class="badge gui">GUI TAB</span><span class="file-path">windows/autostart_window.py</span> + <span class="file-path">windows/autostart_group_item.py</span></div>
+            <div class="desc"><b>Prečo:</b> Vložené do záložky <i>Kontajner / Autostart</i> v <code>MasterManager</code>. Napája sa na <code>AutostartBooter.ui_callback</code> (živé LED indikátory + logy), tlačidlom ➕ volá <code>core/logic/containers/button/add_new_group.py</code> (<code>AddNewGroupHandler</code>), každé 2s meria pamäť cez <code>core/logic/containers/logic/RAM_detect.py</code> (<code>RAMDetector</code>) a priebežne ukladá zmeny cez <code>core/logic/containers/box/json_projects.py</code> (<code>AutostartJsonManager</code>).</div>
+          </div>
+        </li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ================= VETVA 4 ================= -->
+  <section class="branch-card" data-cat="venv">
+    <div class="branch-header" onclick="toggleCard(this)">
+      <div class="branch-title">🟢 4. Vytvorenie, klonovanie, aktivácia a mazanie Venvu + Skript</div>
+      <div class="branch-meta">CreateVenvHandler · CloneHandler · ActivateHandler · DeleteHandler · ScriptLauncherHandler</div>
+    </div>
+    <div class="branch-body">
+      <ul class="tree">
+        <li>
+          <div class="node handler">
+            <div class="node-head"><span class="badge handler">CREATE</span><span class="file-path">core/logic/button/manager/create.py</span><span class="symbol">CreateVenvHandler &amp; VenvCreatorWorker</span></div>
+            <div class="desc"><b>Prečo:</b> Po kliknutí na <code>+ VYTVORIŤ</code> v <code>MasterManager</code> očistí názov (<code>core/logic/sluzby/sanitize_venv_name.py</code>), otvorí <code>ProgressDialog</code> cez <code>DialogBridge</code> a vo vlákne vytvorí venv:
+              <br>• <b>Systémový Python:</b> <code>python -m venv</code>
+              <br>• <b>Lokálny Embed:</b> <code>python -I -B -m virtualenv --no-download</code> + <code>core/logic/sluzby/embed_python_created.py</code> (<code>fix_pth_file</code>, <code>verify_pip_functional</code>)
+              <br>• Doinštaluje <code>setuptools</code> + <code>wheel</code>
+              <br>• Zavolá <code>AptLogic.snapshot_system_packages()</code> → zapíše <code>venvhub_apt_state.json</code>
+              <br>• Zavolá <code>BirthCertificateGenerator.create_venv_certificate()</code> &amp; <code>update_venv_certificate()</code> → zapíše <code>venv_birth_certificate.json</code>
+              <br>• Zavolá <code>CoreBridge.register_venv_creation()</code> → zapíše <code>portable_system_py.json</code> (ak je portable + systémový)
+              <br>• Po úspechu zavolá <code>VSCodeIntegration.initialize_project_settings()</code> → zapíše <code>.vscode/settings.json</code> &amp; <code>.cursor/settings.json</code>
+            </div>
+          </div>
+        </li>
+        <li>
+          <div class="node handler">
+            <div class="node-head"><span class="badge handler">CLONE</span><span class="file-path">core/logic/button/manager/clone.py</span><span class="symbol">CloneHandler &amp; CloneWorker</span></div>
+            <div class="desc"><b>Prečo:</b> Z kontextového menu v Správcovi. Overí prístup cez <code>CoreBridge.verify_venv_access</code>, cez <code>_analyze_source</code> (rodný list + <code>pyvenv.cfg</code> + <code>CoreBridge.resolve_parent_python</code>) zistí, či je zdroj Embed alebo Systémový, cez <code>PackageManagerFactory</code> získa <code>freeze</code>, rozdelí bežné a <code>-e</code> balíčky, vytvorí nové prostredie, nainštaluje balíčky, skopíruje <code>venvhub.json</code> / <code>venvhub_bootstrap.*</code> / <code>venvhub_apt_state.json</code> a vygeneruje nový rodný list.</div>
+          </div>
+        </li>
+        <li>
+          <div class="node handler">
+            <div class="node-head"><span class="badge handler">ACTIVATE</span><span class="file-path">core/logic/button/manager/activate.py</span><span class="symbol">ActivateHandler.set_default</span></div>
+            <div class="desc"><b>Prečo:</b> Nastaví venv ako predvolený v <code>core.active_venv_path</code> a zavolá <code>core.save_config()</code> (zápis do <code>venv_hub_pro_config.json</code>), prepíše interpreter v <code>.vscode</code>/.cursor cez <code>VSCodeIntegration.set_default_interpreter</code> a prelinkované balíčky cez <code>LocalPackagesSyncService.sync_venv_to_vscode</code>.</div>
+          </div>
+        </li>
+        <li>
+          <div class="node handler">
+            <div class="node-head"><span class="badge handler">DELETE</span><span class="file-path">core/logic/button/manager/delete.py</span><span class="symbol">DeleteHandler &amp; DeleteWorker</span></div>
+            <div class="desc"><b>Prečo:</b> Po potvrdení cez <code>DialogBridge.question</code> spustí mazanie cez <code>CopyDelService.safe_delete_with_progress</code> s priebehom v <code>ProgressDialog</code>. Ak bol mazaný venv predvolený, vyčistí <code>core.active_venv_path</code> a cez <code>VSCodeIntegration.remove_vscode_sync</code> odstráni väzbu z IDE.</div>
+          </div>
+        </li>
+        <li>
+          <div class="node handler">
+            <div class="node-head"><span class="badge handler">SCRIPT</span><span class="file-path">core/logic/button/manager/py_launcher.py</span><span class="symbol">ScriptLauncherHandler</span></div>
+            <div class="desc"><b>Prečo:</b> Výber <code>.py</code> súboru v projekte (stráži cez <code>os.path.relpath</code>, aby nebol mimo projektu) a ručná editácia pola <code>edit_manager_script</code> → ukladá do <code>core.last_script</code> a <code>core.save_config()</code>.</div>
+          </div>
+        </li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ================= VETVA 5 ================= -->
+  <section class="branch-card" data-cat="pip">
+    <div class="branch-header" onclick="toggleCard(this)">
+      <div class="branch-title">🟠 5. Správa balíčkov (PIP / UV, APT ochrana, pip -e, Linker, Strom, Snapshoty)</div>
+      <div class="branch-meta">PipManagerWindow · PipEWindow · LocalPackagesWindow · VenvTreeWindow · SnapshotWindow → CoreBridge → AptLogic</div>
+    </div>
+    <div class="branch-body">
+      <ul class="tree">
+        <li>
+          <div class="node gui">
+            <div class="node-head"><span class="badge gui">GUI</span><span class="file-path">windows/pip_manager_window.py</span> + <span class="file-path">windows/pip_package_widget.py</span></div>
+            <div class="desc"><b>Čo a prečo:</b> Otvára sa z kontextového menu/dvojkliku na venv. Zobrazuje tabuľku nainštalovaných balíčkov, dostupné aktualizácie a stĺpec bezpečnosti.</div>
+          </div>
+          <ul>
+            <li>
+              <div class="node worker">
+                <div class="node-head"><span class="badge worker">LOAD</span><span class="file-path">core/logic/button/pip/pip_list_worker.py</span> → <span class="file-path">core/logic/button/pip/load_list.py</span><span class="symbol">LoadListHandler</span></div>
+                <div class="desc"><b>Prečo:</b> Paralelne cez <code>ThreadPoolExecutor(2)</code> spúšťa <code>list_json</code> a <code>list_outdated_json</code> cez <code>PackageManagerFactory</code> s očisteným env (bez <code>PYTHONPATH</code>/<code>_MEIPASS2</code>). Po načítaní tabuľky okno automaticky spustí <code>SecurityScanWorker</code> na pozadí.</div>
+              </div>
+            </li>
+            <li>
+              <div class="node worker">
+                <div class="node-head"><span class="badge worker">FREEZE</span><span class="file-path">windows/pip_manager_window.py</span> (<span class="symbol">FreezeWorker</span>) → <span class="file-path">core/logic/button/pip/freeze.py</span><span class="symbol">FreezeHandler</span></div>
+                <div class="desc"><b>Prečo:</b> Overí prenosnosť cez <code>CoreBridge.verify_venv_access</code> a zapíše výstup <code>freeze</code> do <code>&lt;projekt&gt;/requirements.txt</code>.</div>
+              </div>
+            </li>
+            <li>
+              <div class="node worker">
+                <div class="node-head"><span class="badge worker">UPDATE ALL</span><span class="file-path">core/logic/button/pip/pip_worker_allupdate.py</span> → <span class="file-path">core/core_bridge.py</span><span class="symbol">update_all_packages()</span></div>
+                <div class="desc"><b>Prečo:</b> Lazy načíta službu <code>PACKAGE_UPDATE</code> (<code>core/logic/sluzby/venv/package_update.py</code>) a hromadne aktualizuje zastarané balíčky.</div>
+              </div>
+            </li>
+            <li>
+              <div class="node bridge">
+                <div class="node-head"><span class="badge bridge">FACADE</span><span class="file-path">core/logic/pip_manager.py</span><span class="symbol">PipManager (QThread + _SafeLogRelay)</span> → <span class="file-path">core/core_bridge.py</span></div>
+                <div class="desc"><b>Prečo:</b> Jednotný spúšťač inštalácie/odinštalácie balíčkov, <code>requirements.txt</code> a <code>pip -e</code>. Drží slabú referenciu (<code>weakref</code>) na log widget cez <code>_SafeLogRelay</code> a deleguje na lazy služby <code>CoreBridge</code>:
+                  <br>• <code>PACKAGE_OPERATIONS</code> → <code>core/logic/sluzby/venv/pack_inst_unis.py</code> (<code>PackageOperationsService</code>)
+                  <br>• <code>EDITABLE_OPERATIONS</code> → <code>core/logic/sluzby/venv/editable_service.py</code> (<code>EditableOperationsService</code>)
+                  <br>• <code>REQUIREMENTS_SYNC</code> → <code>core/logic/sluzby/venv/pack_requr.py</code> (<code>RequirementsService</code>)
+                </div>
+              </div>
+            </li>
+          </ul>
+        </li>
+
+        <li>
+          <div class="node service">
+            <div class="node-head"><span class="badge service">APT ENGINE</span><span class="file-path">core/logic/sluzby/apt_logic.py</span> (<span class="symbol">AptLogic</span>) + <span class="file-path">apt_state.py</span> + <span class="file-path">requirements_parser.py</span></div>
+            <div class="desc"><b>Mozog závislostí:</b> Jediný zdroj pravdy je <code>&lt;venv&gt;/Lib/site-packages/venvhub_apt_state.json</code> (7 kľúčov: <code>system_packages</code>, <code>explicit</code>, <code>explicit_extras_bound</code>, <code>requirements_cache</code>, <code>requirements_extras_bound</code>, <code>linker_packages_bound</code>, <code>editable_packages_bound</code>).
+              <br>• <code>install_sync()</code> – porovná <code>requirements.txt</code> (cez <code>RequirementsParser</code> s PEP 508 markermi cez <code>PythonDetector.get_pep508_environment</code>) s diskom, doinštaluje rozdiely, naviaže extras aj <code>-e</code> závislosti a cez <code>autoremove()</code> zmaže uvoľnené siroty, ktoré nemá nikto iný vo vlastníctve.
+              <br>• <code>verify_uninstall_safety()</code> – blokuje odinštalovanie systémových balíčkov, tvrdých závislostí, položiek v <code>requirements.txt</code>, <code>Linker</code> balíčkov aj <code>pip -e</code> závislostí.
+              <br>• <code>core/logic/sluzby/path_normalizer.py</code> (<code>PathNormalizer</code>) a <code>core/logic/sluzby/adp_logic/hash_pip_e.py</code> (<code>HashService</code>) slúžia na normalizáciu ciest v <code>requirements.txt</code> a SHA-256 detekciu zmien lokálnych projektov.
+            </div>
+          </div>
+        </li>
+
+        <li>
+          <div class="node service">
+            <div class="node-head"><span class="badge service">CLI DISPATCHER</span><span class="file-path">core/logic/commands/command_factory.py</span> → <span class="file-path">pip_commands.py</span> / <span class="file-path">uv_commands.py</span></div>
+            <div class="desc"><b>Prečo:</b> Podľa <code>core.package_manager</code> (<code>"pip"</code> alebo <code>"uv"</code>) vracia presné CLI príkazy pre inštalátor. Dostupnosť <code>uv</code> zisťuje <code>CoreBridge.get_uv_state()</code> (lazy <code>UV_DETECTOR</code> → <code>core/logic/sluzby/venv/uv_detector.py</code>).</div>
+          </div>
+        </li>
+
+        <li>
+          <div class="node gui">
+            <div class="node-head"><span class="badge gui">EDITABLE</span><span class="file-path">windows/pip_e_window.py</span> → <span class="file-path">core/logic/pip_manager.py</span> → <span class="file-path">CoreBridge</span></div>
+            <div class="desc"><b>Prečo:</b> Spravuje editovateľné balíčky (<code>pip -e</code>) cez <code>PipManager.list_editable_packages</code> / <code>install_editable</code> / <code>uninstall_editable</code> s vyhodnotením <code>EditableOperationStatus</code>.</div>
+          </div>
+        </li>
+
+        <li>
+          <div class="node gui">
+            <div class="node-head"><span class="badge gui">LINKER</span><span class="file-path">windows/local_packages_window.py</span> (<span class="symbol">LinkerWorker</span>) → <span class="file-path">CoreBridge.apply_local_links</span></div>
+            <div class="desc"><b>Prečo:</b> Číta lokálne balíčky z <code>core.local_packages_root</code> (<code>local_meta.json</code>) a stav z <code>venvhub.json</code>. Po potvrdení volá lazy službu <code>LOCAL_LINKER</code> (<code>core/logic/sluzby/venv/linker_service.py</code>), ktorá nainštaluje závislosti do venvu, zapíše hook do <code>venvhub.json</code> a zosynchronizuje IDE rozšírenia/skratky.</div>
+          </div>
+        </li>
+
+        <li>
+          <div class="node gui">
+            <div class="node-head"><span class="badge gui">TREE &amp; TOML</span><span class="file-path">windows/venv_tree_window.py</span> → <span class="symbol">PackageTreeService / Worker</span> &amp; <span class="file-path">core/logic/sluzby/packages/req_toml.py</span></div>
+            <div class="desc"><b>Prečo:</b> Vizualizuje strom vlastníkov a závislostí rozdelený do kategórií (<code>requirements.txt</code>, Explicit, <code>pip -e</code>, Linker, Systém, Siroty). Tlačidlo Export volá <code>ReqTomlService.export_to_toml()</code>, ktoré vytvorí zamknutý <code>pyproject.toml</code> vrátane sekcie <code>[tool.venvhub]</code> (genetická kapsula so stavom APT a Linkera).</div>
+          </div>
+        </li>
+
+        <li>
+          <div class="node gui">
+            <div class="node-head"><span class="badge gui">SNAPSHOTS</span><span class="file-path">windows/snapshot_window.py</span> → <span class="symbol">VenvSnapshotEngine</span></div>
+            <div class="desc"><b>Prečo:</b> Vytvára, porovnáva (asynchrónny Diff cez <code>_SnapshotDiffWorker</code>) a obnovuje body obnovy venvu (Proxmox-style rollback) pomocou TOML kapsúl cez <code>core/logic/sluzby/venv/venv_snapshot_engine.py</code>.</div>
+          </div>
+        </li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ================= VETVA 6 ================= -->
+  <section class="branch-card" data-cat="ide">
+    <div class="branch-header" onclick="toggleCard(this)">
+      <div class="branch-title">🔵 6. Integrácia IDE (VS Code &amp; Cursor AI), profily a rozšírenia</div>
+      <div class="branch-meta">IDESettingsHandler · VSCodeLauncher · VSCodeIntegration · AptIDELogic · VSCodeUserWindow</div>
+    </div>
+    <div class="branch-body">
+      <ul class="tree">
+        <li>
+          <div class="node handler">
+            <div class="node-head"><span class="badge handler">IDE LAUNCH</span><span class="file-path">core/logic/vscode_user/start_vs_code_user.py</span><span class="symbol">VSCodeLauncher.launch()</span></div>
+            <div class="desc"><b>Volané z:</b> <code>WidgetDispatcher.handle_vscode</code> (MiniBar) a <code>MasterManager.launch_vscode_for_venv</code> (riadok tabuľky).
+              <br>1. Overí prenosnosť cez <code>CoreBridge.verify_venv_access</code>.
+              <br>2. Zosynchronizuje interpreter v <code>.vscode</code> a <code>.cursor</code> cez <code>VSCodeIntegration.set_default_interpreter</code>.
+              <br>3. Cez <code>CoreBridge.get_ide_state</code> (→ <code>IDEPaths</code>) zistí reálnu binárku (portable vs system) a cesty profilu (<code>--user-data-dir</code>, <code>--extensions-dir</code>).
+              <br>4. Zostaví dispečer (<code>VSCodeCommandDispatcher</code> alebo <code>CursorAICommandDispatcher</code>).
+              <br>5. Zavolá <code>AptIDELogic.verify_and_heal_profile_on_launch</code> a spustí editor.
+            </div>
+          </div>
+        </li>
+        <li>
+          <div class="node service">
+            <div class="node-head"><span class="badge service">DUAL SYNC</span><span class="file-path">core/logic/vs_code_json.py</span><span class="symbol">VSCodeIntegration</span> + <span class="file-path">core/logic/sluzby/local_packages_sync.py</span></div>
+            <div class="desc"><b>Prečo:</b> Udržiava priečinky <code>.vscode/</code> aj <code>.cursor/</code> v projekte naraz: zapisuje <code>python.defaultInterpreterPath</code>, <code>python.venvPath</code>, <code>extraPaths</code>, <code>tasks.json</code>, <code>keybindings.json</code> a účtenku <code>venvhub_tracker.json</code> (aby nikdy nezmazal vlastné nastavenia používateľa). Pri prenose USB opravuje písmená diskov cez <code>repair_portable_path()</code>.</div>
+          </div>
+        </li>
+        <li>
+          <div class="node service">
+            <div class="node-head"><span class="badge service">EXT MANAGER</span><span class="file-path">core/logic/sluzby/apt_ide_logic.py</span><span class="symbol">AptIDELogic</span></div>
+            <div class="desc"><b>Prečo:</b> Kumulatívna správa IDE rozšírení: pre linkované lokálne balíčky (<code>local_meta.json</code>) doinštaluje chýbajúce pluginy do profilu bez mazania existujúcich (údaje eviduje v <code>venvhub_extensions_tracker.json</code>).</div>
+          </div>
+        </li>
+        <li>
+          <div class="node gui">
+            <div class="node-head"><span class="badge gui">PROFILES</span><span class="file-path">windows/vscode_user.py</span> → <span class="file-path">core/logic/vscode_user/profile_manager.py</span> &amp; <span class="file-path">system_sync.py</span></div>
+            <div class="desc"><b>Prečo:</b> Správa oddelených profilov pre VS Code a Cursor v <code>vscode_users_root/&lt;ide&gt;/&lt;id&gt;/data/</code>. <code>SystemSyncWorker</code> cez <code>CopyDelService</code> kopíruje systémové dáta (<code>%APPDATA%\Code\User</code> alebo <code>Cursor\User</code> a rozšírenia) s možnosťou zrušenia a rollbacku; <code>ProfileDeleteWorker</code> bezpečne maže profily.</div>
+          </div>
+        </li>
+        <li>
+          <div class="node handler">
+            <div class="node-head"><span class="badge handler">UI STATE</span><span class="file-path">core/logic/box/ide_settings.py</span><span class="symbol">IDESettingsHandler</span></div>
+            <div class="desc"><b>Prečo:</b> Plní combo dostupných editorov, ukladá portable cesty pre VS Code/Cursor, prepína SVG ikonu (<code>vscode5.svg</code> vs <code>cursor_icon.svg</code>) a vysiela signál <code>ide_state_changed</code> do <code>ProjectMiniBar</code> a <code>MasterManager</code>.</div>
+          </div>
+        </li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ================= VETVA 7 ================= -->
+  <section class="branch-card" data-cat="sec">
+    <div class="branch-header" onclick="toggleCard(this)">
+      <div class="branch-title">🛡️ 7. Bezpečnostný audit (Pluginová architektúra OSV &amp; Trivy)</div>
+      <div class="branch-meta">SecurityWindow · PackageSecurityAuditDialog → SecurityScanWorker → SecurityRegistry · SecurityVault → Providers</div>
+    </div>
+    <div class="branch-body">
+      <ul class="tree">
+        <li>
+          <div class="node gui">
+            <div class="node-head"><span class="badge gui">CONFIG GUI</span><span class="file-path">windows/security_window.py</span><span class="symbol">SecurityWindow</span></div>
+            <div class="desc"><b>Prečo:</b> Dynamicky vykreslí formulár podľa <code>config_schema</code> zvoleného poskytovateľa cez <code>SecurityRegistry.get_provider_form_schema</code> a ukladá nastavenia (vrátane šifrovaných tokenov a UUID ciest) cez <code>SecurityVault</code> do sekcie <code>"security"</code> v hlavnom config JSONe.</div>
+          </div>
+        </li>
+        <li>
+          <div class="node gui">
+            <div class="node-head"><span class="badge gui">AUDIT GUI</span><span class="file-path">windows/package_security_audit.py</span><span class="symbol">PackageSecurityAuditDialog &amp; SecurityFixLogDialog</span></div>
+            <div class="desc"><b>Prečo:</b> Zobrazuje strom balíčkov a CVE zraniteľností. Umožňuje jedným klikom nainštalovať odporúčanú opravnú verziu cez <code>_QuickFixWorker</code> → <code>PackageOperationsService.install_packages()</code>.</div>
+          </div>
+          <ul>
+            <li>
+              <div class="node worker">
+                <div class="node-head"><span class="badge worker">WORKER</span><span class="file-path">core/logic/sluzby/security/security_worker.py</span><span class="symbol">SecurityScanWorker</span></div>
+                <div class="desc"><b>Volané aj z:</b> <code>PipManagerWindow._start_security_audit</code> (farebné indikátory v stĺpci Bezpečnosť). Načíta balíčky cez <code>LoadListHandler.get_packages</code>, získa aktívneho poskytovateľa cez <code>SecurityVault</code> + <code>SecurityRegistry</code>, zvaliduje konfiguráciu a spustí <code>provider.scan_packages()</code>.</div>
+              </div>
+              <ul>
+                <li>
+                  <div class="node bridge">
+                    <div class="node-head"><span class="badge bridge">REGISTRY &amp; VAULT</span><span class="file-path">security_registry.py</span> + <span class="file-path">security_contract.py</span> + <span class="file-path">security_vault.py</span></div>
+                    <div class="desc"><b>Prečo:</b> <code>SecurityRegistry</code> automaticky objaví všetky triedy dediace zo <code>SecurityProviderContract</code> v priečinku <code>providers/</code>. <code>SecurityVault</code> šifruje citlivé kľúče (prefix <code>ENC:</code>) a kóduje <code>*_path</code> do <code>[UUID:...]</code> pre prenosnosť.</div>
+                  </div>
+                  <ul>
+                    <li>
+                      <div class="node service">
+                        <div class="node-head"><span class="badge service">OSV PLUGIN</span><span class="file-path">providers/osv/osv_provider.py</span> → <span class="file-path">osv_client.py</span> / <span class="file-path">osv_offline_client.py</span> + <span class="file-path">osv_commands.py</span> + <span class="file-path">osv_enum.py</span> + <span class="file-path">osv_models.py</span></div>
+                        <div class="desc"><b>Prečo:</b> Online režim posiela dávkový dotaz na <code>api.osv.dev/v1/querybatch</code> a paralelne sťahuje detaily <code>/v1/vulns/{id}</code>. Offline režim (s automatickým fallbackom na internet, ak chýba binárka alebo DB) spúšťa <code>osv-scanner.exe</code> cez <code>OSVCommandDispatcher</code> s <code>all.zip</code> databázou. (Pozn.: <code>osv_scanner.py</code> a <code>osv_worker.py</code> sú samostatné obálky pre priamy OSV audit.)</div>
+                      </div>
+                    </li>
+                    <li>
+                      <div class="node service">
+                        <div class="node-head"><span class="badge service">TRIVY PLUGIN</span><span class="file-path">providers/trivy/trivy_provider.py</span> → <span class="file-path">trivy_client.py</span> + <span class="file-path">trivy_models.py</span></div>
+                        <div class="desc"><b>Prečo:</b> Zapíše dočasný <code>requirements.txt</code> a spustí lokálne CLI <code>trivy fs --scanners vuln --format json --offline-scan</code>, pričom výstup naparsuje do jednotného formátu.</div>
+                      </div>
+                    </li>
+                  </ul>
+                </li>
+              </ul>
+            </li>
+          </ul>
+        </li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ================= VETVA 8 ================= -->
+  <section class="branch-card" data-cat="build">
+    <div class="branch-header" onclick="toggleCard(this)">
+      <div class="branch-title">🛠️ 8. PyInstaller Builder (Kompilácia projektu do .exe)</div>
+      <div class="branch-meta">BuilderWindow → AgreeExeButtonHandler → PyInstallerCommandDispatcher → BuildLogDialog → PyInstallerWorker</div>
+    </div>
+    <div class="branch-body">
+      <ul class="tree">
+        <li>
+          <div class="node gui">
+            <div class="node-head"><span class="badge gui">GUI TAB</span><span class="file-path">windows/builder_window.py</span><span class="symbol">BuilderWindow</span></div>
+            <div class="desc"><b>Čo a prečo:</b> Vložené do 5. záložky v <code>MasterManager</code>. Skladá živý náhľad príkazu a automaticky injektuje prelinkované lokálne balíčky z <code>venvhub.json</code> (<code>--paths</code> + <code>--add-data</code>) aj voliteľne <code>uv.exe</code> cez <code>UVExeInstaller</code>.</div>
+          </div>
+          <ul>
+            <li>
+              <div class="node handler">
+                <div class="node-head"><span class="badge handler">UI HANDLERS</span><span class="file-path">core/logic/py_installer/buttons/*</span> + <span class="file-path">logic/script_finder.py</span> + <span class="file-path">box/metadata_exe.py</span> + <span class="file-path">box/uv_exe_install.py</span></div>
+                <div class="desc"><b>Prečo:</b>
+                  <code>browse.py</code> (výstupný priečinok), <code>icon_button.py</code> (ikona), <code>assets_buttons.py</code> (pridanie súborov/priečinkov vnútri projektu), <code>imports_buttons.py</code> (hidden/exclude moduly), <code>refresh.py</code> + <code>script_finder.py</code> (zoznam koreňových <code>.py</code> skriptov), <code>cancel_button.py</code> (reset polí), <code>metadata_exe.py</code> (relatívna cesta pre rodný list), <code>uv_exe_install.py</code> (kontrola/inštalácia <code>uv</code>).
+                </div>
+              </div>
+            </li>
+            <li>
+              <div class="node handler">
+                <div class="node-head"><span class="badge handler">BUILD START</span><span class="file-path">core/logic/py_installer/buttons/agree_exe_button.py</span><span class="symbol">AgreeExeButtonHandler</span></div>
+                <div class="desc"><b>Prečo:</b> Skontroluje vybraný skript a venv, overí či je vo venve <code>PyInstaller</code> (a prípadne <code>uv</code>) — ak chýba, cez <code>_PackageInstallWorker</code> → <code>CoreBridge.install_packages</code> ho doinštaluje s <code>ProgressDialog</code>. Následne vyžiada finálny príkaz z <code>BuilderWindow</code> a otvorí <code>BuildLogDialog</code>.</div>
+              </div>
+              <ul>
+                <li>
+                  <div class="node service">
+                    <div class="node-head"><span class="badge service">CMD GEN</span><span class="file-path">core/logic/commands/pyinstaller_commands.py</span><span class="symbol">PyInstallerCommandDispatcher</span></div>
+                    <div class="desc"><b>Prečo:</b> Poskladá argumenty (<code>--onefile</code>/<code>--onedir</code>, <code>--noconsole</code>, <code>--distpath</code>, <code>--add-data</code>...) a cez <code>BirthCertificateGenerator.create_app_certificate()</code> vygeneruje a pribalí <code>&lt;App&gt;_birth_certificate.json</code>.</div>
+                  </div>
+                </li>
+                <li>
+                  <div class="node gui">
+                    <div class="node-head"><span class="badge gui">LOG &amp; RUN</span><span class="file-path">windows/build_log_dialog.py</span> → <span class="file-path">core/logic/py_installer/worker.py</span><span class="symbol">PyInstallerWorker</span></div>
+                    <div class="desc"><b>Prečo:</b> Spustí PyInstaller v <code>QThread</code> v pracovnom priečinku projektu a v reálnom čase streamuje výstup do konzoly okna.</div>
+                  </div>
+                </li>
+              </ul>
+            </li>
+          </ul>
+        </li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ================= VETVA 9 ================= -->
+  <section class="branch-card" data-cat="pyinst">
+    <div class="branch-header" onclick="toggleCard(this)">
+      <div class="branch-title">🐍 9. Local Python Installer (Sťahovanie, oprava PIP a detekcia Pythonov)</div>
+      <div class="branch-meta">PythonVerWindow → PythonVersionJsonManager · SourcePathManager · PythonInstaller · PipInstaller → PythonDetector</div>
+    </div>
+    <div class="branch-body">
+      <ul class="tree">
+        <li>
+          <div class="node gui">
+            <div class="node-head"><span class="badge gui">GUI TAB</span><span class="file-path">windows/python_ver.py</span><span class="symbol">PythonVerWindow</span></div>
+            <div class="desc"><b>Prečo:</b> Vložené do 6. záložky v <code>MasterManager</code>. Zobrazuje lokálne runtimy z <code>CoreBridge.get_installed_pythons()</code>, cez <code>PipStatusWorker</code> asynchrónne overuje stav PIPu (<code>OK</code> / <code>CHECKING</code> / <code>MISSING</code> / <code>ERROR</code>) a cez <code>RuntimeDeleteWorker</code> bezpečne maže zvolený runtime.</div>
+          </div>
+          <ul>
+            <li>
+              <div class="node handler">
+                <div class="node-head"><span class="badge handler">SOURCES</span><span class="file-path">core/logic/python_installer/box/python_ver_json.py</span> &amp; <span class="file-path">source_path.py</span></div>
+                <div class="desc"><b>Prečo:</b> <code>PythonVersionJsonManager</code> načítava <code>assets/jso_python_ver.jsonl</code>, sleduje zmeny cez <code>QFileSystemWatcher</code> a umožňuje úpravu v Notepade s UAC. <code>SourcePathManager</code> validuje URL/lokálny <code>.zip</code> archív.</div>
+              </div>
+            </li>
+            <li>
+              <div class="node worker">
+                <div class="node-head"><span class="badge worker">INSTALL PY</span><span class="file-path">core/logic/python_installer/button/python_install.py</span><span class="symbol">PythonInstaller &amp; PythonInstallWorker</span></div>
+                <div class="desc"><b>Prečo:</b> Cez <code>Downloader</code> stiahne embed ZIP do <code>Downloads/</code>, cez <code>ZipExtractor</code> (<code>unzip.py</code>) rozbalí, zapíše <code>install.ini</code>, presunie do <code>PyRuntimes/</code> (pri chránenom priečinku cez <code>WinAdmin.move_directory_with_uac</code>) a zaregistruje do RAM cez <code>CoreBridge.add_local_python(..., PythonPipStatus.CHECKING)</code>.</div>
+              </div>
+            </li>
+            <li>
+              <div class="node worker">
+                <div class="node-head"><span class="badge worker">REPAIR PIP</span><span class="file-path">core/logic/python_installer/button/pip_installer.py</span><span class="symbol">PipInstaller &amp; PipInstallWorker</span></div>
+                <div class="desc"><b>Prečo:</b> Stiahne <code>get-pip.py</code>, nainštaluje PIP (prípadne cez <code>WinAdmin.run_cmd_with_uac_and_wait</code>), odkomentuje <code>import site</code> v <code>._pth</code> súbore cez <code>PythonRuntimeInspector.ensure_site_packages_enabled</code>, doinštaluje <code>virtualenv</code> a prepne stav v pamäti na <code>PythonPipStatus.OK</code>.</div>
+              </div>
+            </li>
+            <li>
+              <div class="node service">
+                <div class="node-head"><span class="badge service">DETECTOR</span><span class="file-path">core/logic/sluzby/system/python_detector.py</span><span class="symbol">PythonDetector</span></div>
+                <div class="desc"><b>Prečo:</b> Multiplatformová (Win/Linux/macOS) stavová detekcia systémových Pythonov, <code>PyRuntimes/</code> a <code>sys.executable</code> fallbacku. Zisťuje aj PEP 508 prostredie (<code>get_pep508_environment</code>) a rodičovský Python venvu z <code>pyvenv.cfg</code> (<code>resolve_parent_python</code>).</div>
+              </div>
+            </li>
+          </ul>
+        </li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ================= VETVA 10 ================= -->
+  <section class="branch-card" data-cat="port">
+    <div class="branch-header" onclick="toggleCard(this)">
+      <div class="branch-title">🔴 10. Portable (USB UUID), cesty a mapa všetkých zapisovaných JSON súborov</div>
+      <div class="branch-meta">Paths · PortablePathLogic · disk_uuid_win_lin · NetworkPathLogic · PortabilityGuardService</div>
+    </div>
+    <div class="branch-body">
+      <ul class="tree">
+        <li>
+          <div class="node service">
+            <div class="node-head"><span class="badge service">PATHS</span><span class="file-path">core/_path.py</span> (<span class="symbol">Paths</span>) + <span class="file-path">core/logic/path_logic/portable.py</span> + <span class="file-path">disk_uuid_win_lin.py</span> + <span class="file-path">network_path.py</span></div>
+            <div class="desc"><b>Prečo:</b> Ak existuje <code>_is_portable.ini</code> vedľa EXE, všetko sa ukladá prenosne vedľa aplikácie a absolútne cesty sa pri ukladaní kódujú na <code>[UUID:XXXXXXXX]\...</code> (Windows Volume Serial cez WinAPI / Linux <code>/dev/disk/by-uuid</code>). Pri štarte na inom PC <code>PortablePathLogic.resolve_path</code> preloží UUID na nové písmeno jednotky a <code>check_and_repair_venv_if_needed</code> opraví staré písmeno v <code>activate.bat</code>, <code>pyvenv.cfg</code>, <code>venvhub.json</code>, <code>*.pth</code> a <code>*.egg-link</code> (okrem systémových venvov chránených cez <code>PortabilityGuardService</code>).</div>
+          </div>
+        </li>
+      </ul>
+
+      <table>
+        <thead>
+          <tr>
+            <th>JSON / Konfiguračný súbor</th>
+            <th>Kde je uložený</th>
+            <th>Ktorý súbor / trieda doň zapisuje</th>
+            <th>Prečo a kedy sa zapisuje</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>venv_hub_pro_config.json</code></td>
+            <td>Vedľa <code>main.py</code> / portable EXE, inak <code>%APPDATA%\VenvHubPro\</code></td>
+            <td><code>core/logic/project_manager.py</code> (<code>ProjectCore.save_config</code>)<br><code>core/logic/sluzby/security/security_vault.py</code> (<code>SecurityVault</code>)</td>
+            <td>Korene ciest, projekty, priradené default venvy a spúšťacie skripty, téma, jazyk, multi-run skupiny, security pluginy (zlúčeným zápisom).</td>
+          </tr>
+          <tr>
+            <td><code>window_positions.json</code></td>
+            <td>V tom istom priečinku ako hlavný config</td>
+            <td><code>core/logic/sluzby/windows_location.py</code> (<code>WindowLocation.save_position</code>)</td>
+            <td>Ukladá X/Y súradnice okien (<code>widget_minibar</code>, <code>manager_window</code>, <code>local_packages_window</code>, <code>package_security_audit_dialog</code>, <code>snapshot_window</code>).</td>
+          </tr>
+          <tr>
+            <td><code>portable_system_py.json</code></td>
+            <td>V tom istom priečinku ako hlavný config</td>
+            <td><code>core/logic/sluzby/portability/portability_guard.py</code> (<code>PortabilityGuardService.register_venv_creation</code>)</td>
+            <td>Viaže systémový venv na hash ID počítača (<code>get_machine_id</code>), aby sa v portable režime nedal spustiť na inom PC.</td>
+          </tr>
+          <tr>
+            <td><code>venv_birth_certificate.json</code></td>
+            <td>Priamo v priečinku každého venvu</td>
+            <td><code>core/logic/birth_certificate.py</code> (<code>BirthCertificateGenerator</code>)</td>
+            <td>Rodný list venvu: verzia Pythonu, zoznam balíčkov a <code>source_python_path</code> (volané pri vytvorení aj klonovaní).</td>
+          </tr>
+          <tr>
+            <td><code>&lt;projekt&gt;_birth_certificate.json</code></td>
+            <td>V priečinku definovanom v Builderi</td>
+            <td><code>core/logic/birth_certificate.py</code> (<code>create_app_certificate</code>) cez <code>PyInstallerCommandDispatcher</code></td>
+            <td>Rodný list buildovaného <code>.exe</code> pribalený cez <code>--add-data</code>.</td>
+          </tr>
+          <tr>
+            <td><code>venvhub_apt_state.json</code></td>
+            <td><code>&lt;venv&gt;/Lib/site-packages/</code></td>
+            <td><code>core/logic/sluzby/apt_logic.py</code> (<code>AptLogic</code>)</td>
+            <td>Jediný zdroj pravdy pre APT vlastníctvo balíčkov (<code>system_packages</code>, <code>explicit</code>, <code>requirements_cache</code>, extras, linker, editable).</td>
+          </tr>
+          <tr>
+            <td><code>venvhub.json</code></td>
+            <td><code>&lt;venv&gt;/Lib/site-packages/</code></td>
+            <td><code>LOCAL_LINKER</code> (cez <code>CoreBridge</code>) + <code>PortablePathLogic.check_and_repair_venv_if_needed</code></td>
+            <td>Mapovanie prelinkovaných lokálnych balíčkov pre import hook vo venve a auto-injekciu v PyInstaller Builderi.</td>
+          </tr>
+          <tr>
+            <td><code>.vscode/*.json</code> &amp; <code>.cursor/*.json</code></td>
+            <td><code>&lt;projekt&gt;/.vscode/</code> &amp; <code>/.cursor/</code></td>
+            <td><code>core/logic/vs_code_json.py</code> (<code>VSCodeIntegration</code>)</td>
+            <td><code>settings.json</code>, <code>tasks.json</code>, <code>keybindings.json</code> a <code>venvhub_tracker.json</code> pre oba editory naraz.</td>
+          </tr>
+          <tr>
+            <td><code>venvhub_extensions_tracker.json</code></td>
+            <td><code>user_data_dir</code> aktívneho IDE profilu</td>
+            <td><code>core/logic/sluzby/apt_ide_logic.py</code> (<code>AptIDELogic</code>)</td>
+            <td>Evidencia explicitných vs Linkerom požadovaných rozšírení v profile.</td>
+          </tr>
+          <tr>
+            <td><code>autostart_multi/&lt;skupina&gt;.json</code></td>
+            <td><code>assets/autostart_multi/</code> alebo <code>%APPDATA%\VenvHubPro\autostart_multi\</code></td>
+            <td><code>core/logic/containers/box/json_projects.py</code> (<code>AutostartJsonManager</code>)</td>
+            <td>Nastavenia autostartu, režimu (T/S), kotvy, wait času a respawnu pre každú skupinu.</td>
+          </tr>
+          <tr>
+            <td><code>crash_log.jsonl</code></td>
+            <td>Priamo v priečinku venvu</td>
+            <td><code>core/logic/containers/logic/respawn_multi.py</code> (<code>RespawnManager.handle_crash</code>)</td>
+            <td>História pádov a pokusov o reštart (1/3 – 3/3) pri behu v kontajneroch.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ================= VETVA 11 ================= -->
+  <section class="branch-card" data-cat="infra">
+    <div class="branch-header" onclick="toggleCard(this)">
+      <div class="branch-title">🧩 11. GUI infraštruktúra, témy, preklady, logovanie pádov a pomocné služby</div>
+      <div class="branch-meta">MasterManager · QuickSettingsWindow · CustomTitleBar · CustomMessageBox · ProgressDialog · AboutDialog · CrashLogger</div>
+    </div>
+    <div class="branch-body">
+      <ul class="tree">
+        <li>
+          <div class="node gui">
+            <div class="node-head"><span class="badge gui">MINI &amp; QUICK</span><span class="file-path">windows/widget.py</span> (<span class="symbol">ProjectMiniBar</span>) ↔ <span class="file-path">windows/quick_settings.py</span> (<span class="symbol">QuickSettingsWindow</span>)</div>
+            <div class="desc"><b>Prečo:</b> Plávajúci panel rýchleho ovládania. Každé 2s kontroluje stav venvu na disku, otvára <code>MasterManager</code> cez <code>OpenManagerHandler</code> (<code>core/logic/button/widget/open_manager.py</code>) a prepína Single/Multi režim. <code>QuickSettingsWindow</code> umožňuje rýchlu zmenu projektu, venvu (cez <code>VSCodeIntegration</code> + <code>LocalPackagesSyncService</code>), profilu, režimu spustenia, jazyka a rýchlu pip inštaláciu.</div>
+          </div>
+        </li>
+        <li>
+          <div class="node gui">
+            <div class="node-head"><span class="badge gui">MANAGER</span><span class="file-path">windows/manager.py</span><span class="symbol">MasterManager</span></div>
+            <div class="desc"><b>Prečo:</b> Hlavné 6-záložkové centrum (<i>Správa Venvs</i>, <i>Multi-run</i> s <code>AdvancedDragDropTable</code> z <code>drag_and_drop.py</code>, <i>Kontajner/Autostart</i>, <i>Nastavenia</i>, <i>PyInstaller Builder</i>, <i>Local Python</i>).</div>
+          </div>
+        </li>
+        <li>
+          <div class="node gui">
+            <div class="node-head"><span class="badge gui">SHARED UI</span><span class="file-path">windows/custom_title_bar.py</span> · <span class="file-path">custom_message_box.py</span> · <span class="file-path">progress_dialog.py</span> · <span class="file-path">about_dialog.py</span></div>
+            <div class="desc"><b>Prečo:</b> Jednotná bezrámová titulková lišta s tlačidlom About (<code>AboutLogic</code>), tlačidlom aktualizácie z GitHubu (<code>GitHubUpdate</code>) a real-time počúvaním zmeny jazyka cez <code>weakref</code>. <code>CustomMessageBox</code> a <code>ProgressDialog</code> sú registrované do <code>DialogBridge</code>.</div>
+          </div>
+        </li>
+        <li>
+          <div class="node service">
+            <div class="node-head"><span class="badge service">UTILS &amp; ERRORS</span><span class="file-path">core/errors/crash_logger.py</span> · <span class="file-path">copy_del.py</span> · <span class="file-path">HDD_space.py</span> · <span class="file-path">resource_manager.py</span> · <span class="file-path">log_print_desktop.py</span></div>
+            <div class="desc"><b>Prečo:</b> <code>CrashLogger</code> zachytáva pády hlavného vlákna, pracovných vlákien aj C/C++ segfaulty cez <code>faulthandler</code>; <code>CopyDelService</code> + <code>HDDSpaceLogic</code> zabezpečujú kopírovanie s kontrolou miesta a rollbackom; <code>ResourceManager</code> číta jazykové JSONy a QSS témy; <code>DesktopLogger</code> zapisuje voliteľné debug logy na plochu.</div>
+          </div>
+        </li>
+      </ul>
+    </div>
+  </section>
+
+</main>
+
+<script>
+  const cards = Array.from(document.querySelectorAll('.branch-card'));
+  const searchBox = document.getElementById('searchBox');
+  const filterBtns = Array.from(document.querySelectorAll('#filterBar button'));
+  let activeCat = 'all';
+
+  function toggleCard(headerEl) {
+    headerEl.parentElement.classList.toggle('open');
+  }
+
+  function toggleAll(openState) {
+    cards.forEach(c => {
+      if (!c.classList.contains('hidden')) {
+        c.classList.toggle('open', openState);
+      }
+    });
+  }
+
+  function clearMarks(el) {
+    el.querySelectorAll('mark').forEach(m => {
+      const parent = m.parentNode;
+      parent.replaceChild(document.createTextNode(m.textContent), m);
+      parent.normalize();
+    });
+  }
+
+  function highlightText(el, query) {
+    if (!query) return;
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null);
+    const nodes = [];
+    let n;
+    while ((n = walker.nextNode())) {
+      if (n.nodeValue.trim() && !['SCRIPT','STYLE'].includes(n.parentNode.tagName)) {
+        nodes.push(n);
+      }
+    }
+    const lowerQ = query.toLowerCase();
+    nodes.forEach(node => {
+      const text = node.nodeValue;
+      const idx = text.toLowerCase().indexOf(lowerQ);
+      if (idx === -1) return;
+      const frag = document.createDocumentFragment();
+      let last = 0;
+      let pos = idx;
+      while (pos !== -1) {
+        if (pos > last) frag.appendChild(document.createTextNode(text.slice(last, pos)));
+        const mark = document.createElement('mark');
+        mark.textContent = text.slice(pos, pos + query.length);
+        frag.appendChild(mark);
+        last = pos + query.length;
+        pos = text.toLowerCase().indexOf(lowerQ, last);
+      }
+      if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));
+      node.parentNode.replaceChild(frag, node);
+    });
+  }
+
+  function applyFilters() {
+    const q = searchBox.value.trim();
+    const ql = q.toLowerCase();
+
+    cards.forEach(card => {
+      clearMarks(card);
+      const catMatch = (activeCat === 'all' || card.dataset.cat === activeCat);
+      if (!catMatch) {
+        card.classList.add('hidden');
+        return;
+      }
+      if (!ql) {
+        card.classList.remove('hidden');
+        card.querySelectorAll('li, tbody tr').forEach(item => item.classList.remove('hidden'));
+        return;
+      }
+
+      const fullMatch = card.textContent.toLowerCase().includes(ql);
+      if (!fullMatch) {
+        card.classList.add('hidden');
+        return;
+      }
+      card.classList.remove('hidden');
+      card.classList.add('open');
+
+      card.querySelectorAll('.tree li').forEach(li => {
+        const match = li.textContent.toLowerCase().includes(ql);
+        li.classList.toggle('hidden', !match);
+      });
+      card.querySelectorAll('tbody tr').forEach(tr => {
+        const match = tr.textContent.toLowerCase().includes(ql);
+        tr.classList.toggle('hidden', !match);
+      });
+
+      highlightText(card.querySelector('.branch-body'), q);
+    });
+  }
+
+  filterBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      filterBtns.forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      activeCat = btn.dataset.cat;
+      applyFilters();
+    });
+  });
+
+  searchBox.addEventListener('input', applyFilters);
+</script>
+</body>
+</html>

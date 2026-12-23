@@ -1,5 +1,4 @@
 Pyside6
-#Pyqt6
 psutil
 pyinstaller
 uv

@@ -1,12 +1,16 @@
 # VenvHub Pro
-## Ultimate Python Environment Manager & Orchestrator for Windows
+**Cross-Platform Python Environment Manager & Orchestrator (Windows & Linux)**
 
-### 📝 Overview
-VenvHub Pro is a comprehensive, IDE-agnostic management tool for Python developers. It solves real-world problems like dependency hell, project portability, microservice orchestration, and .exe packaging—replacing multiple tools with one smooth, asynchronous, responsive application.
+## 📝 Overview
+VenvHub Pro is a standalone Python environment manager and orchestrator for Windows and Linux. It combines APT-style `pip` and `uv` package management, atomic snapshots, CVE security scanning, PDF audits, and an interactive dependency tree with `pyproject.toml` export. Through its Local Linker, you can share custom libraries across projects without copying or apply 50+ modular Python presets and IDE toolkits that automatically manage dependencies, editor extensions, tasks, and keybindings—alongside isolated VS Code and Cursor AI profiles and `.vscode`/`.cursor` workspace sync for both system and portable installations.
 
-**Version:** v2.6.09  
-**Developer:** Ing. Viliam Schneider  
-**Partner / Deployed at:** Seal and Lube, spol. s r.o.
+> **Platform Support:**  
+> - **Windows:** Full feature set (including Multi-run, Container Autostart, PyInstaller Builder and Local Python).  
+> - **Linux:** Core environment, package, snapshot, PDF audit, and IDE management (Windows-specific tabs such as Multi-run, Container Autostart, PyInstaller Builder and Local Python are hidden until native Linux support is added).
+
+- **Version:** v2.6.14
+- **Developer:** Ing. Viliam Schneider
+- **Partner / Deployed at:** Seal and Lube, spol. s r.o.
 
 ---
 
@@ -264,6 +268,20 @@ A dedicated interactive visualization tool for your virtual environments that co
 - **Deep Inspector Side Panel:** Click any package to instantly see who keeps it alive (exact owners and reverse dependencies), direct requirements, bound `[extras]` (e.g., `requests[socks] -> pysocks`), license, and disk paths.
 - **PEP 621 `pyproject.toml` Exporter:** Export dependencies to a clean, modern `pyproject.toml` using checkboxes. Automatically preserves Git repository URLs (PEP 610) instead of raw version numbers.
 - **Real-Time Search & Filters:** Live search that auto-expands branches, category counter buttons, and on-the-fly language switching.
+
+---
+
+#### 📄 PDF Environment Audit Export
+Generates a clean A4 PDF document from the selected virtual environment with a complete technical, licensing, and security report. Data collection runs in the background with progress tracking and cancellation support, and the PDF styling is controlled by an external QSS stylesheet from `themes/pdf_qss/` (`standard.qss` by default).
+
+- **What's Included in the Generated PDF:**
+  - **Environment & Disk Identification:** Venv name and path, project, package manager (`pip`/`uv`), portable mode, Portability Guard status, environment disk size, and free disk space.
+  - **Summary & Dependency Integrity:** Package counts by source and category (`requirements.txt`, manual, `pip -e`, Linker, system, orphans), outdated package count, and dependency conflict check results.
+  - **Python Runtime:** Python version, interpreter origin, `pip` and `uv` status, PEP 508 parameters, and `pyvenv.cfg` contents.
+  - **Security Audit:** Selected scanner, vulnerable package counts by severity (`CRITICAL`, `HIGH`, `MEDIUM`, `LOW`, `UNKNOWN`), and a table of detected CVEs with fixed versions.
+  - **Local Linker & Editable Projects (`pip -e`):** List of connected modules and local projects including licenses, authors, manifests, disk paths, Git repository info (branch/commit), and linked VS Code extensions/tasks.
+  - **`requirements.txt` & APT State:** Overview of declared/locked packages, `[extras]` bindings, and `package_origins` (Git/URL source).
+  - **License Summary & Full Package Table:** Percentage breakdown of licenses across the environment and a detailed listing of all packages (current vs. latest version, license, origin, owners, dependencies, and vulnerability status).
 
 ---
 

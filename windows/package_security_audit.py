@@ -9,9 +9,10 @@ import os
 import re
 from typing import Any
 from PyQt6.QtWidgets import (
-    QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, 
-    QLineEdit, QTreeWidget, QTreeWidgetItem, QSplitter, 
-    QTextEdit, QComboBox, QButtonGroup, QHeaderView, QWidget, QSizePolicy
+    QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
+    QLineEdit, QTreeWidget, QTreeWidgetItem, QSplitter,
+    QTextEdit, QComboBox, QButtonGroup, QHeaderView, QWidget,
+    QSizePolicy, QMessageBox
 )
 from PyQt6.QtCore import Qt, pyqtSlot, QThread, pyqtSignal
 
@@ -215,7 +216,7 @@ class PackageSecurityAuditDialog(QDialog):
     def closeEvent(self, event):
         LanguageBridge.disconnect_language_changed(self.retranslate_ui)
         WindowLocation.save_position(self, "package_security_audit_dialog")
-        
+
         # Ukončíme bežiaci audit na pozadí, ak okno zatvoríš počas skenovania
         if self.scan_worker and self.scan_worker.isRunning():
             self.scan_worker.quit()
@@ -401,6 +402,24 @@ class PackageSecurityAuditDialog(QDialog):
         if hasattr(self, 'top_bar') and self.top_bar:
             self.top_bar.activate()
 
+    @staticmethod
+    def _extract_vuln_display_info(v: dict[str, Any]) -> tuple[str, str, str]:
+        """Vráti (primary_id, display_id, details_url) s podporou nových aj starších kľúčov."""
+        vuln_id = str(v.get("vuln_id") or v.get("id") or "").strip()
+        cve_id = str(v.get("cve_id") or v.get("cve") or "").strip()
+
+        primary_id = vuln_id or cve_id or "UNKNOWN"
+        if vuln_id and cve_id and cve_id.upper() != vuln_id.upper():
+            display_id = f"{vuln_id} ({cve_id})"
+        else:
+            display_id = primary_id
+
+        url = str(v.get("details_url") or v.get("url") or "").strip()
+        if not url and primary_id != "UNKNOWN":
+            url = f"https://osv.dev/vulnerability/{primary_id}"
+
+        return primary_id, display_id, url
+
     # =========================================================================
     # LOGIKA AUDITU
     # =========================================================================
@@ -443,13 +462,13 @@ class PackageSecurityAuditDialog(QDialog):
 
         if vuln_count == 0:
             self.lbl_status.setText(_tr(
-                "sec_audit_all_safe_fmt", 
+                "sec_audit_all_safe_fmt",
                 "✅ Všetkých {total} skontrolovaných balíčkov je BEZ známych zraniteľností.",
                 total=total_scanned
             ))
         else:
             self.lbl_status.setText(_tr(
-                "sec_audit_vuln_found_fmt", 
+                "sec_audit_vuln_found_fmt",
                 "⚠️ Pozor! Nájdené zraniteľnosti v {vuln} z {total} balíčkov.",
                 vuln=vuln_count, total=total_scanned
             ))
@@ -514,7 +533,7 @@ class PackageSecurityAuditDialog(QDialog):
             else:
                 title_text = f"⚠️ {pkg_name} (v{pkg_ver})"
                 status_text = _tr("sec_badge_vuln_count", "🔴 {count} zraniteľností", count=len(vulns))
-                
+
                 all_fixed = [str(v.get("fixed_version")).strip() for v in vulns if v.get("fixed_version")]
                 sorted_fixed = sorted(list(set(all_fixed)), key=_parse_semver, reverse=True)
                 top_fixed = sorted_fixed[0] if sorted_fixed else _tr("sec_fixed_unknown", "Neznáma")
@@ -522,15 +541,15 @@ class PackageSecurityAuditDialog(QDialog):
 
                 root_item = QTreeWidgetItem([title_text, status_text, fixed_display])
 
-                # Podpoložky: jednotlivé CVE položky balíčka
+                # Podpoložky: jednotlivé zraniteľnosti balíčka
                 for v in vulns:
-                    cve_id = v.get("cve") or v.get("id") or "UNKNOWN"
+                    _, display_id, _ = self._extract_vuln_display_info(v)
                     sev = str(v.get("severity", "UNKNOWN")).upper()
                     f_ver = str(v.get("fixed_version") or "").strip()
                     f_ver_disp = f_ver if f_ver else _tr("sec_fixed_unknown", "Neznáma")
 
                     sev_text = self._get_severity_badge_text(sev)
-                    child_title = f"  └─ 🛡️ {cve_id}"
+                    child_title = f"  └─ 🛡️ {display_id}"
                     child_item = QTreeWidgetItem([child_title, sev_text, f_ver_disp])
 
                     child_item.setData(0, Qt.ItemDataRole.UserRole, {
@@ -600,23 +619,23 @@ class PackageSecurityAuditDialog(QDialog):
 
         itype = item_data.get("type")
 
-        # --- A. KLIKNUTIE NA KONKRÉTNE CVE ---
+        # --- A. KLIKNUTIE NA KONKRÉTNE CVE / ZRANITEĽNOSŤ ---
         if itype == "cve":
             pkg_name = item_data.get("package_name")
             inst_ver = item_data.get("installed_version")
             v = item_data.get("cve_data", {})
 
-            cve_id = v.get("cve") or v.get("id") or "UNKNOWN"
+            primary_id, display_id, url = self._extract_vuln_display_info(v)
             sev = v.get("severity", "UNKNOWN")
             fixed_ver = str(v.get("fixed_version") or "").strip()
             summary = v.get("summary") or _tr("sec_desc_no_summary", "Popis nie je k dispozícii.")
-            url = v.get("url") or f"https://osv.dev/vulnerability/{cve_id}"
 
             sev_text = self._get_severity_badge_text(sev)
+            url_html = f'<a href="{url}">{url}</a>' if url else "-"
 
             # Čisté sémantické HTML bez jediného inline štýlu
             html = f"""
-            <h3>🛡️ {cve_id}</h3>
+            <h3>🛡️ {display_id}</h3>
             <p>
                 {_tr('col_sec_package', 'Balíček')}: <b>{pkg_name}</b> (v{inst_ver})<br>
                 {_tr('col_sec_risk', 'Závažnosť')}: <b>{sev_text}</b>
@@ -625,10 +644,10 @@ class PackageSecurityAuditDialog(QDialog):
             <p><b>{_tr('col_sec_summary', 'Detailný popis zraniteľnosti:')}</b></p>
             <p>{summary}</p>
             <hr>
-            <p><b>{_tr('col_sec_fixed_in', 'Opravené vo verzii:')}</b> 
+            <p><b>{_tr('col_sec_fixed_in', 'Opravené vo verzii:')}</b>
                 <b>{fixed_ver if fixed_ver else _tr('sec_fixed_unknown', 'Neznáma')}</b>
             </p>
-            <p><b>{_tr('sec_detail_web_link', 'Web odkaz:')}</b> <a href="{url}">{url}</a></p>
+            <p><b>{_tr('sec_detail_web_link', 'Web odkaz:')}</b> {url_html}</p>
             """
             self.txt_detail.setHtml(html)
 
@@ -636,7 +655,7 @@ class PackageSecurityAuditDialog(QDialog):
             if fixed_ver and fixed_ver != _tr('sec_fixed_unknown', 'Neznáma'):
                 self.combo_fix_versions.blockSignals(True)
                 self.combo_fix_versions.clear()
-                self.combo_fix_versions.addItem(f"{fixed_ver} ({cve_id})", fixed_ver)
+                self.combo_fix_versions.addItem(f"{fixed_ver} ({primary_id})", fixed_ver)
                 self.combo_fix_versions.blockSignals(False)
 
                 self._update_button_text(pkg_name, fixed_ver)
@@ -672,10 +691,10 @@ class PackageSecurityAuditDialog(QDialog):
 
                 vulns_list_html = "<ul>"
                 for v in vulns:
-                    cid = v.get("cve") or v.get("id") or "CVE"
+                    _, display_id, _ = self._extract_vuln_display_info(v)
                     sev = v.get("severity", "UNKNOWN")
-                    fv = v.get("fixed_version", "-")
-                    vulns_list_html += f"<li><b>{cid}</b> ({t_sev_tag}: {sev}) → {t_fix_tag}: <b>{fv}</b></li>"
+                    fv = str(v.get("fixed_version") or "").strip() or "-"
+                    vulns_list_html += f"<li><b>{display_id}</b> ({t_sev_tag}: {sev}) → {t_fix_tag}: <b>{fv}</b></li>"
                 vulns_list_html += "</ul>"
 
                 top_ver = unique_fixed[0] if unique_fixed else _tr('sec_fixed_unknown', 'Neznáma')
@@ -696,11 +715,11 @@ class PackageSecurityAuditDialog(QDialog):
                 if unique_fixed:
                     self.combo_fix_versions.blockSignals(True)
                     self.combo_fix_versions.clear()
-                    
+
                     self.combo_fix_versions.addItem(_tr("sec_opt_recommended", "{ver}  ⭐ (Odporúčaná - rieši všetky chyby)", ver=unique_fixed[0]), unique_fixed[0])
                     for ver in unique_fixed[1:]:
                         self.combo_fix_versions.addItem(_tr("sec_opt_alternative", "{ver}  (Alternatívna oprava)", ver=ver), ver)
-                        
+
                     self.combo_fix_versions.blockSignals(False)
                     self._update_button_text(pkg_name, unique_fixed[0])
                     self.panel_fix_selection.setVisible(True)
@@ -733,7 +752,8 @@ class PackageSecurityAuditDialog(QDialog):
             target=target_spec
         )
 
-        if not CustomMessageBox.question(self, _tr("title_confirm", "Potvrdenie"), msg_confirm):
+        ans = CustomMessageBox.question(self, _tr("title_confirm", "Potvrdenie"), msg_confirm)
+        if ans not in (True, QMessageBox.StandardButton.Yes):
             return
 
         log_dlg = SecurityFixLogDialog(self, self.core, self.venv_path, target_spec)

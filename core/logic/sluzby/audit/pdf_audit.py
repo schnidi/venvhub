@@ -1014,20 +1014,28 @@ class PdfAuditService:
             if str(p_info.get("status", "")).upper() != "VULNERABLE":
                 continue
             inst_ver = p_info.get("installed_version") or "-"
-            for v in (p_info.get("vulns") or []):
-                cve_or_id = v.get("cve") or v.get("id") or "UNKNOWN"
-                v_id = v.get("id") or ""
-                id_display = f"{cve_or_id} ({v_id})" if v_id and v_id != cve_or_id else cve_or_id
+            for raw_v in (p_info.get("vulns") or []):
+                v = raw_v.to_dict() if hasattr(raw_v, "to_dict") else raw_v
+                if not isinstance(v, dict):
+                    continue
+                v_id = str(v.get("vuln_id") or v.get("id") or "").strip()
+                c_id = str(v.get("cve_id") or v.get("cve") or "").strip()
+                if v_id and c_id and c_id.upper() != v_id.upper():
+                    id_markup = f"{cls._esc(v_id)}<br/>{cls._esc(c_id)}"
+                else:
+                    id_markup = cls._esc(v_id or c_id or "UNKNOWN")
+
                 sev = str(v.get("severity") or p_info.get("severity") or "UNKNOWN").upper()
-                fix_ver = v.get("fixed_version") or p_info.get("fixed_version") or "-"
+                fix_ver = str(v.get("fixed_version") or p_info.get("fixed_version") or "").strip() or "-"
                 v_summary = cls._esc(v.get("summary") or "-")
-                if v.get("url"):
-                    v_summary += f'<br/><font color="{muted}">{cls._esc(v["url"])}</font>'
+                v_url = str(v.get("details_url") or v.get("url") or "").strip()
+                if v_url:
+                    v_summary += f'<br/><font color="{muted}">{cls._esc(v_url)}</font>'
 
                 vuln_rows.append([
                     Paragraph(f"<b>{cls._esc(pkg_name)}</b><br/><font color=\"{muted}\">{cls._esc(inst_ver)}</font>", styles["p_td"]),
                     Paragraph(cls._badge_markup(sev, styles), styles["p_td"]),
-                    Paragraph(cls._esc(id_display), styles["p_mono"]),
+                    Paragraph(id_markup, styles["p_mono"]),
                     Paragraph(cls._esc(fix_ver), styles["p_mono"]),
                     Paragraph(v_summary, styles["p_td"]),
                 ])

@@ -27,8 +27,12 @@ class ActionHandler:
     @staticmethod
     def _build_run_bat(project_path: str, activate_bat: str, script_to_run: str = None) -> str:
         fd, bat_path = tempfile.mkstemp(suffix=".bat", prefix="venvhub_run_")
-        with os.fdopen(fd, "w", encoding="mbcs") as f:
+        # --- OPRAVA PRE UNICODE/UTF-8 V NÁZVCH CESTIEB NA WINDOWSE ---
+        # Používame UTF-8 s BOM (utf-8-sig) namiesto 'mbcs', aby cmd.exe správne
+        # interpretoval diakritiku, medzery a špeciálne znaky v názvoch projektov/venv.
+        with os.fdopen(fd, "w", encoding="utf-8-sig") as f:
             f.write("@echo off\r\n")
+            f.write("chcp 65001 >nul\r\n")
             f.write(f'cd /d "{project_path}"\r\n')
             f.write(f'call "{activate_bat}"\r\n')
             if script_to_run:

@@ -144,7 +144,7 @@ class PackagesInfoService:
 
             # 1. Runtime & Python info
             cls._emit_state(PackagesInfoState.COLLECTING_RUNTIME, status_callback, progress_pct=8)
-            runtime_info = cls._collect_runtime_info(norm_venv)
+            runtime_info = cls._collect_runtime_info(norm_venv, manager_type=manager_type)
 
             # 2. Environment, portability, HDD, requirements.txt
             cls._emit_state(PackagesInfoState.COLLECTING_ENVIRONMENT, status_callback, progress_pct=16)
@@ -346,7 +346,7 @@ class PackagesInfoService:
     # =========================================================================
 
     @classmethod
-    def _collect_runtime_info(cls, venv_path: str) -> dict[str, Any]:
+    def _collect_runtime_info(cls, venv_path: str, manager_type: str = "pip") -> dict[str, Any]:
         venv_python = Paths.get_venv_python_exe_path(venv_path)
         parent_python = ""
         try:
@@ -354,9 +354,9 @@ class PackagesInfoService:
         except Exception:
             parent_python = ""
 
+        probe_exe = venv_python if os.path.exists(venv_python) else parent_python
         pep508_env: dict[str, Any] = {}
         try:
-            probe_exe = venv_python if os.path.exists(venv_python) else parent_python
             pep508_env = PythonDetector.get_pep508_environment(probe_exe) or {}
         except Exception:
             pep508_env = {}
@@ -366,10 +366,10 @@ class PackagesInfoService:
         py_version = pep508_env.get("python_version") or ""
         try:
             installed_pys = CoreBridge.get_installed_pythons() or []
-            norm_parent = os.path.realpath(os.path.normpath(parent_python)).lower() if parent_python else ""
+            norm_parent = os.path.normcase(os.path.realpath(os.path.normpath(parent_python))) if parent_python else ""
             for py_entry in installed_pys:
                 entry_path = py_entry.get("path", "")
-                if entry_path and norm_parent and os.path.realpath(entry_path).lower() == norm_parent:
+                if entry_path and norm_parent and os.path.normcase(os.path.realpath(entry_path)) == norm_parent:
                     orig_val = py_entry.get("origin")
                     pip_val = py_entry.get("pip_status")
                     origin = orig_val.value if hasattr(orig_val, "value") else str(orig_val or "UNKNOWN")
@@ -379,6 +379,45 @@ class PackagesInfoService:
                     break
         except Exception:
             pass
+
+        # Fallback pre origin (Windows aj Linux), ak parent_python nebol v cache zozname
+        if origin == "UNKNOWN":
+            if parent_python and os.path.isfile(parent_python):
+                try:
+                    runtimes_dir = Paths.get_python_runtimes_install_dir()
+                    real_p = os.path.normcase(os.path.realpath(parent_python))
+                    real_rt = os.path.normcase(os.path.realpath(runtimes_dir))
+                    if runtimes_dir and os.path.commonpath([real_p, real_rt]) == real_rt:
+                        origin = "LOCAL"
+                    else:
+                        origin = "SYSTEM"
+                except Exception:
+                    origin = "SYSTEM"
+            elif venv_python and os.path.exists(venv_python):
+                origin = "VENV"
+
+        # Overenie balíčkového manažéra cez PackageManagerFactory (pip alebo uv podľa nastavení)
+        if pip_status in ("UNKNOWN", "CHECKING") and venv_python and os.path.exists(venv_python):
+            try:
+                dispatcher = PackageManagerFactory.get_dispatcher(manager_type, venv_path)
+                cmd = dispatcher.get("list_json")
+                CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
+                res = subprocess.run(
+                    cmd,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    creationflags=CREATE_NO_WINDOW,
+                    timeout=5.0,
+                )
+                if res.returncode == 0:
+                    pip_status = "OK"
+                else:
+                    out = (res.stderr or res.stdout or "").lower()
+                    pip_status = "MISSING" if "no module named pip" in out else "ERROR"
+            except Exception:
+                pip_status = "ERROR"
 
         if not py_version:
             try:
@@ -836,6 +875,9 @@ class PackagesInfoService:
         active_id = provider_id or SecurityVault.get_active_provider()
         provider = SecurityRegistry.get_provider(active_id)
 
+        auth_raw = provider.auth_type if provider else "NONE"
+        auth_val = auth_raw.value if hasattr(auth_raw, "value") else str(auth_raw or "NONE")
+
         base_result: dict[str, Any] = {
             "scanned": False,
             "provider": {
@@ -843,7 +885,7 @@ class PackagesInfoService:
                 "display_name": provider.display_name if provider else active_id,
                 "description": provider.description if provider else "",
                 "website_url": provider.website_url if provider else "",
-                "auth_type": provider.auth_type.value if provider else "NONE",
+                "auth_type": auth_val,
             },
             "status": "ERROR",
             "error_message": "",
@@ -876,36 +918,78 @@ class PackagesInfoService:
                 config=config,
                 progress_callback=progress_callback,
             ) or {}
+            if hasattr(raw_result, "to_dict"):
+                raw_result = raw_result.to_dict()
         except Exception as e:
             base_result["error_message"] = str(e)
             return base_result
 
-        version_map = {name: ver for name, ver in packages}
+        if not isinstance(raw_result, dict):
+            base_result["error_message"] = "Invalid data format returned by security provider."
+            return base_result
+
+        version_map = {AptLogic._normalize(name): ver for name, ver in packages}
         norm_pkgs: dict[str, dict[str, Any]] = {}
         sev_counts = {"CRITICAL": 0, "HIGH": 0, "MEDIUM": 0, "LOW": 0, "UNKNOWN": 0}
         vuln_pkg_count = 0
 
-        for raw_name, pkg_data in (raw_result.get("packages") or {}).items():
-            if not isinstance(pkg_data, dict):
-                continue
+        raw_packages = raw_result.get("packages") or []
+        pkg_entries: list[tuple[str, dict[str, Any]]] = []
+        if isinstance(raw_packages, list):
+            for item in raw_packages:
+                if isinstance(item, dict):
+                    r_name = str(item.get("package_name") or item.get("name") or "")
+                    if r_name:
+                        pkg_entries.append((r_name, item))
+        elif isinstance(raw_packages, dict):
+            for r_name, item in raw_packages.items():
+                if isinstance(item, dict):
+                    pkg_entries.append((str(r_name), item))
+
+        for raw_name, pkg_data in pkg_entries:
             norm_name = AptLogic._normalize(raw_name)
             p_status = str(pkg_data.get("status", "SAFE")).upper()
-            p_sev = str(pkg_data.get("severity", "SAFE")).upper()
-            vulns = list(pkg_data.get("vulns") or [])
 
-            if p_status == "VULNERABLE":
+            raw_vulns = pkg_data.get("vulnerabilities") or pkg_data.get("vulns") or []
+            vulns = [v.to_dict() if hasattr(v, "to_dict") else v for v in raw_vulns]
+
+            if p_status == "VULNERABLE" or len(vulns) > 0:
+                p_status = "VULNERABLE"
+                raw_sev = pkg_data.get("max_severity") or pkg_data.get("severity") or ""
+                if hasattr(raw_sev, "value"):
+                    raw_sev = raw_sev.value
+                p_sev = str(raw_sev or "UNKNOWN").upper()
+
+                if p_sev == "UNKNOWN":
+                    for v in vulns:
+                        if isinstance(v, dict):
+                            vs = str(v.get("severity") or "").upper()
+                            if vs and vs != "UNKNOWN":
+                                p_sev = vs
+                                break
+
+                fixed_ver = str(pkg_data.get("fixed_version") or "").strip()
+                if not fixed_ver:
+                    for v in vulns:
+                        if isinstance(v, dict) and v.get("fixed_version"):
+                            fixed_ver = str(v["fixed_version"]).strip()
+                            break
+
                 vuln_pkg_count += 1
                 if p_sev in sev_counts:
                     sev_counts[p_sev] += 1
                 else:
                     sev_counts["UNKNOWN"] += 1
+            else:
+                p_sev = "SAFE"
+                fixed_ver = ""
 
             norm_pkgs[norm_name] = {
                 "package_name": norm_name,
                 "installed_version": pkg_data.get("installed_version") or version_map.get(norm_name, ""),
                 "status": p_status,
                 "severity": p_sev,
-                "fixed_version": str(pkg_data.get("fixed_version") or ""),
+                "fixed_version": fixed_ver,
                 "vuln_count": len(vulns),
                 "vulns": vulns,
             }
