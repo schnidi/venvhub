@@ -35,6 +35,11 @@
 [![GitHub Issues](https://img.shields.io/github/issues/schnidi/venvhub?style=flat-square&color=red)](https://github.com/schnidi/venvhub/issues)
 [![Download Latest Release](https://img.shields.io/badge/Download-Latest_Release-2ea44f?style=flat-square&logo=github)](https://github.com/schnidi/venvhub/releases/latest)
 
+<br />
+
+[![Website](https://img.shields.io/badge/Website-schnidi.github.io-blue?style=flat-square)](https://schnidi.github.io/venvhub/?lang=en)
+[![Docs](https://img.shields.io/badge/Docs-Online_Manual-2ea44f?style=flat-square)](https://schnidi.github.io/venvhub/manual/index-manual.html?lang=en&ch=instalacia)
+
 </div>
 
 ---
