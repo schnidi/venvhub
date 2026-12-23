@@ -8,7 +8,7 @@ VenvHub Pro is a standalone Python environment manager and orchestrator for Wind
 > - **Windows:** Full feature set (including Multi-run, Container Autostart, PyInstaller Builder and Local Python).  
 > - **Linux:** Core environment, package, snapshot, PDF audit, and IDE management (Windows-specific tabs such as Multi-run, Container Autostart, PyInstaller Builder and Local Python are hidden until native Linux support is added).
 
-- **Version:** v2.6.13
+- **Version:** v2.6.14
 - **Developer:** Ing. Viliam Schneider
 - **Partner / Deployed at:** Seal and Lube, spol. s r.o.
 
