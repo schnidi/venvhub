@@ -1,92 +1,101 @@
 <!DOCTYPE html>
-<html lang="sk">
+<html lang="sk" data-theme="dark">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>VenvHub Pro - Užívateľský Manuál</title>
-    <!-- Hlavný štýl (pre lang-switcher a tlačidlá) + štýl manuálu -->
-    <link rel="stylesheet" href="../assets/css/style.css">
+    <title>Užívateľský Manuál - VenvHub Pro</title>
+    <link rel="icon" type="image/x-icon" href="../favicon.ico">
+
+    <!-- 1. CSS Skin (téma z assets/skin/) -->
+    <link id="theme-style" rel="stylesheet" href="../assets/skin/theme-dark.css">
+
+    <!-- 2. CSS Layout pre manuál -->
     <link rel="stylesheet" href="../assets/css/manual/manual_css.css">
+
+    <!-- 3. Skript pre prepínanie tém -->
+    <script src="../assets/js/theme_switcher.js"></script>
 </head>
 <body>
 
-    <!-- MOBILNÁ HORNÁ LIŠTA -->
-    <header class="mobile-header">
-        <button id="mobileMenuBtn" class="mobile-menu-btn" aria-label="Otvoriť menu">
-            ☰ <span>Kapitoly</span>
-        </button>
-
-        <div class="mobile-right-tools">
-            <!-- Prepínač jazykov (rovnaký štýl) -->
+    <!-- Mobilná hlavička pre telefóny a tablety -->
+    <div class="mobile-header">
+        <button class="mobile-menu-btn" id="mobileMenuBtn" type="button">☰ Kapitoly</button>
+        <span class="mobile-doc-title">VenvHub Manuál</span>
+        <div style="display: flex; gap: 6px; align-items: center;">
             <div class="lang-switcher">
-                <button class="lang-btn" id="mobileLangBtn">
-                    🌐 <span id="mobileLangLabel">SK</span> ▾
+                <button class="lang-btn" id="mobileLangBtn" type="button" style="padding: 4px 8px; font-size: 12px; height: auto;">
+                    <span id="mobileLangLabel">SK</span> ▾
                 </button>
                 <div class="lang-dropdown" id="mobileLangDropdown">
-                    <a href="index-manual.html?lang=sk" data-lang="sk">🇸🇰 Slovenčina</a>
-                    <a href="index-manual.html?lang=en" data-lang="en">🇬🇧 English</a>
+                    <a href="#" data-lang="sk">Slovenčina</a>
+                    <a href="#" data-lang="en">English</a>
                 </div>
             </div>
-
-            <a href="../index.html" class="mobile-home-btn" title="Návrat na portál">🏠</a>
+            <a href="../index.html" class="mobile-home-btn" title="Návrat na web">🏠</a>
         </div>
-    </header>
+    </div>
 
-    <!-- ZATMAVENIE POZADIA PRI OTVORENOM MOBILNOM MENU -->
+    <!-- Tmavé prekrytie pre mobilný vysúvací bočný panel -->
     <div class="sidebar-overlay" id="sidebarOverlay"></div>
 
     <div class="manual-layout">
-        <!-- ĽAVÝ BOČNÝ PANEL -->
+        <!-- Bočný panel navigácie (Sidebar) -->
         <aside class="sidebar" id="sidebar">
             <div class="sidebar-header">
-                <div class="sidebar-top-bar">
-                    <a href="../index.html" class="back-home-link" id="backHomeLink">← Späť na web VenvHub</a>
-                    
-                    <!-- Prepínač jazykov na PC -->
+                <a href="../index.html" class="back-home-link" id="backHomeLink">← Späť na web VenvHub</a>
+                <h2>Dokumentácia</h2>
+                <span class="manual-badge" id="manualBadge">Užívateľský Manuál v2.5</span>
+
+                <!-- Prepínač témy a jazyka v bočnom paneli -->
+                <div style="display: flex; gap: 8px; margin-top: 15px;">
+                    <!-- Výber témy -->
+                    <select id="themeSelect" aria-label="Výber farebnej témy" style="flex: 1;">
+                        <option value="dark">🌙 Tmavá</option>
+                        <option value="light">☀️ Svetlá</option>
+                    </select>
+
+                    <!-- Výber jazyka -->
                     <div class="lang-switcher">
-                        <button class="lang-btn" id="desktopLangBtn">
-                            🌐 <span id="desktopLangLabel">Slovenčina</span> ▾
+                        <button class="lang-btn" id="desktopLangBtn" type="button">
+                            <span id="desktopLangLabel">Slovenčina</span> ▾
                         </button>
                         <div class="lang-dropdown" id="desktopLangDropdown">
-                            <a href="index-manual.html?lang=sk" data-lang="sk">🇸🇰 Slovenčina</a>
-                            <a href="index-manual.html?lang=en" data-lang="en">🇬🇧 English</a>
+                            <a href="#" data-lang="sk">Slovenčina</a>
+                            <a href="#" data-lang="en">English</a>
                         </div>
                     </div>
                 </div>
-
-                <h2>VenvHub Pro</h2>
-                <span class="manual-badge" id="manualBadge">Užívateľský Manuál v2.5</span>
             </div>
 
-            <!-- Dynamicky generované menu -->
+            <!-- Dynamicky generovaný zoznam kapitol -->
             <nav class="nav-links" id="sidebarNav">
-                <div style="padding: 15px; color: #888;">Načítavam kapitoly...</div>
+                <!-- Generuje assets/js/manual/chapter_numering.js -->
             </nav>
         </aside>
 
-        <!-- HLAVNÝ OBSAH -->
+        <!-- Hlavná obsahová časť dokumentácie -->
         <main class="main-content">
-            <div class="content-wrapper" id="contentArea">
-                <div style="padding: 40px; text-align: center; color: #888;">
-                    Načítavam obsah manuálu...
+            <div class="content-wrapper">
+                <article id="contentArea">
+                    <!-- Obsah kapitoly sa dynamicky načíta sem -->
+                </article>
+
+                <!-- Spodná navigácia medzi kapitolami (Predchádzajúca / Nasledujúca) -->
+                <div class="chapter-navigation">
+                    <a href="#" class="nav-btn prev-btn" id="prevChapterBtn" style="display: none;">
+                        <span class="sub-text" id="prevSubText">← Predchádzajúca</span>
+                        <span class="title-text" id="prevChapterTitle">---</span>
+                    </a>
+                    <a href="#" class="nav-btn next-btn" id="nextChapterBtn" style="display: none;">
+                        <span class="sub-text" id="nextSubText">Ďalšia kapitola →</span>
+                        <span class="title-text" id="nextChapterTitle">---</span>
+                    </a>
                 </div>
             </div>
-
-            <!-- SPODNÁ NAVIGÁCIA MEDZI KAPITOLAMI -->
-            <footer class="chapter-navigation" id="chapterNav">
-                <a id="prevChapterBtn" class="nav-btn prev-btn" href="#" style="display: none;">
-                    <span class="sub-text" id="prevSubText">← Predchádzajúca</span>
-                    <span class="title-text" id="prevChapterTitle"></span>
-                </a>
-                <a id="nextChapterBtn" class="nav-btn next-btn" href="#" style="display: none;">
-                    <span class="sub-text" id="nextSubText">Ďalšia kapitola →</span>
-                    <span class="title-text" id="nextChapterTitle"></span>
-                </a>
-            </footer>
         </main>
     </div>
 
-    <!-- SKRIPTY -->
+    <!-- Skripty dokumentácie -->
     <script src="../assets/js/seo/seo_title.js"></script>
     <script src="../assets/js/manual/chapter_numering.js"></script>
 </body>

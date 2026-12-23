@@ -21,6 +21,56 @@
     </div>
 </section>
 
+<!-- SEKCIA: SHOWCASE KARUSEL / PREHLIADAČ ROZHRANIA -->
+<section class="showcase-slider-wrapper" id="showcaseSlider" style="margin: 35px 0;">
+    <div class="slider-viewport">
+        <!-- 1. Manager -->
+        <div class="slider-slide active" 
+             data-title="🖥️ Správca virtuálnych prostredí (Manager)"
+             data-desc="Prehľadná správa všetkých Python prostredí na jednom mieste, aktivácia jedným klikom a okamžitá kontrola nainštalovaných balíčkov.">
+            <img src="assets/pictures/screen/manager.webp" onerror="this.onerror=null; this.src='assets/pictures/screen/manager.png';" alt="VenvHub Manager">
+        </div>
+
+        <!-- 2. Dependency Tree -->
+        <div class="slider-slide" 
+             data-title="🌳 Strom závislostí a konfliktov (Dependency Tree)"
+             data-desc="Prehľadná vizuálna hierarchia knižníc s automatickou detekciou verziových konfliktov a nadbytočných závislostí.">
+            <img src="assets/pictures/screen/depency_tree.webp" onerror="this.onerror=null; this.src='assets/pictures/screen/depency_tree.png';" alt="Dependency Tree">
+        </div>
+
+        <!-- 3. Security Audit -->
+        <div class="slider-slide" 
+             data-title="🛡️ Bezpečnostný audit (Security Audit)"
+             data-desc="Automatická kontrola balíčkov voči celosvetovým databázam známych CVE zraniteľností s priamym odporúčaním na bezpečnú verziu.">
+            <img src="assets/pictures/screen/security_audit.webp" onerror="this.onerror=null; this.src='assets/pictures/screen/security_audit.png';" alt="Security Audit">
+        </div>
+
+        <!-- 4. Snapshot -->
+        <div class="slider-slide" 
+             data-title="📸 Snapshoty a body obnovy (Venv Snapshot)"
+             data-desc="Rýchle zálohy celého stavu knižníc pred inštaláciou nových balíčkov pre bezpečné experimentovanie a okamžitý návrat späť.">
+            <img src="assets/pictures/screen/venv_snapshot.webp" onerror="this.onerror=null; this.src='assets/pictures/screen/venv_snapshot.png';" alt="Venv Snapshot">
+        </div>
+
+        <button class="slider-arrow prev" id="sliderPrevBtn" aria-label="Predchádzajúci">❮</button>
+        <button class="slider-arrow next" id="sliderNextBtn" aria-label="Nasledujúci">❯</button>
+    </div>
+
+    <!-- Pätka: Názov + Podrobný popis + Bodky -->
+    <div class="slider-footer">
+        <div class="slider-caption" id="sliderCaption">🖥️ Správca virtuálnych prostredí (Manager)</div>
+        <div class="slider-subdesc" id="sliderDesc" style="color: var(--text-muted, #9ca3af); font-size: 14px; text-align: center; max-width: 650px; line-height: 1.5;">
+            Prehľadná správa všetkých Python prostredí na jednom mieste, aktivácia jedným klikom a okamžitá kontrola nainštalovaných balíčkov.
+        </div>
+        <div class="slider-dots" id="sliderDots" style="margin-top: 5px;">
+            <button class="slider-dot active" data-index="0" aria-label="Slide 1"></button>
+            <button class="slider-dot" data-index="1" aria-label="Slide 2"></button>
+            <button class="slider-dot" data-index="2" aria-label="Slide 3"></button>
+            <button class="slider-dot" data-index="3" aria-label="Slide 4"></button>
+        </div>
+    </div>
+</section>
+
 <!-- BANNER / BOX: NOVÉ FUNKCIE & ROADMAPA -->
 <section id="features-box" style="margin: 30px 0;">
     <div class="content-card manual-banner-card" style="background: linear-gradient(135deg, #1e293b, #0f172a); color: #fff; border-left: 5px solid #007acc; padding: 25px 30px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 20px; border-radius: 8px;">
@@ -58,8 +108,8 @@
 
         <!-- 3. Pip Manager -->
         <div class="content-card">
-            <h3>📦 Dual-Scan Pip & UV Autopilot</h3>
-            <p>Extrémne rýchly správca balíčkov. Používa paralelný scan pre detekciu zastaraných knižníc. <strong>Revolučná funkcia:</strong> Pri použití inštalátora <code>uv</code> dokáže VenvHub po aktualizácii vykonať hĺbkovú kontrolu (Check) a <strong>automaticky opraviť konflikty závislostí (Auto-Fix)</strong> presným downgradom poškodených balíčkov.</p>
+            <h3>📦 Inteligentná aktualizácia balíčkov</h3>
+            <p>Rýchly správca balíčkov s paralelným skenom zastaraných knižníc a podporou <code>pip</code> aj <code>uv</code>. Pri hromadnej aktualizácii rešpektuje nastavené pravidlá: automaticky preskočí verzie zamknuté v <code>requirements.txt</code>, závislosti lokálnych modulov aj rozpracované projekty (<code>pip -e</code>). Na záver uprace nadbytočné balíčky a skontroluje, či všetko sedí bez konfliktov.</p>
         </div>
 
         <!-- 4. Smart Klonovanie -->
@@ -115,6 +165,96 @@
             <h3>📜 Generátor "Rodných listov"</h3>
             <p>Každé virtuálne prostredie automaticky generuje a udržiava svoj <em>Rodný list</em> (JSON). Ten v reálnom čase dokumentuje verziu Pythonu, zdrojové cesty a presný zoznam nainštalovaných balíčkov. Pri kompilácii do <code>.exe</code> sa tento list natvrdo pribalí k aplikácii, takže navždy viete, z akej "DNA" bola postavená.</p>
         </div>
+
+        <!-- 13. Ochrana a evidencia balíčkov -->
+        <div class="content-card">
+            <h3>🧠 Múdra správa závislostí</h3>
+            <p>VenvHub si presne pamätá, prečo je každý balíček nainštalovaný – či ste ho pridali ručne, pochádza z <code>requirements.txt</code>, z lokálneho modulu alebo z editovateľného projektu. Zabráni nechcenému zmazaniu knižnice, ktorú niečo potrebuje, upozorní pri zmene verzie oproti <code>requirements.txt</code> a <strong>sám vyčistí nepotrebné zvyšky</strong>. Sleduje aj balíčky nainštalované mimo PyPI (napr. z GitHubu).</p>
+        </div>
+
+        <!-- 14. Strom Závislostí & Export do TOML -->
+        <div class="content-card">
+            <h3>🌳 Strom Závislostí & Export do TOML</h3>
+            <p>Nejde len o obyčajný zoznam. Okno rozdelí prostredie podľa toho, <strong>prečo v ňom každý balíček je</strong> – filtre s počtami (<em>všetko, <code>requirements.txt</code>, ručne pridané, <code>pip -e</code>, lokálne moduly, systém, nepoužívané siroty</em>), hľadanie aj pohľad na jeden vybraný balíček. Pri každej položke vidíte, <strong>kto ju drží nažive a kto ju potrebuje</strong>, jej pôvod (PyPI / Git / URL), naviazané doplnky, licenciu, popis a dokonca aj <strong>detekciu cyklov</strong>. Cez zaškrtávacie políčka potom vyexportujete vybrané balíčky do <code>pyproject.toml</code> – s presnými verziami, oddelenými závislosťami Linkera a zálohou stavu pre vernú obnovu na inom počítači.</p>
+        </div>
+
+        <!-- 15. Bezpečnostný Audit -->
+        <div class="content-card">
+            <h3>🛡️ Bezpečnostný Audit Balíčkov</h3>
+            <p>Skontroluje nainštalované knižnice voči známym bezpečnostným chybám – <strong>online</strong> (OSV.dev) aj <strong>offline</strong> z lokálnej databázy. Upozornenia na riziko vidíte priamo v správcovi balíčkov aj v detailnom prehľade zoradenom podľa závažnosti. Ak existuje oprava, problémový balíček aktualizujete na bezpečnú verziu <strong>jedným klikom</strong>. Navyše umožňuje pripojiť ďalšie bezpečnostné nástroje s bezpečným uložením kľúčov.</p>
+        </div>
+
+        <!-- 16. Snapshoty a Návrat späť -->
+        <div class="content-card">
+            <h3>📸 Snapshoty a Návrat späť (Rollback)</h3>
+            <p>Pred väčšou zmenou si uložte bod obnovy celého prostredia. Pred obnovou VenvHub najprv skontroluje, či sú dostupné všetky potrebné priečinky, a prehľadne vám ukáže rozdiely – čo pribudne, čo zmení verziu a čo sa odstráni. Ak sa počas obnovy čokoľvek pokazí, <strong>sám vráti prostredie späť do pôvodného funkčného stavu</strong>. Obnoviť prostredie viete aj priamo zo súboru <code>pyproject.toml</code>.</p>
+        </div>
+
+        <!-- 17. Export PDF Auditu -->
+        <div class="content-card">
+            <h3>📄 Export PDF Auditu</h3>
+            <p>Vygenerujte prehľadný a profesionálny <strong>PDF report</strong> celého prostredia pripravený na zdieľanie alebo archiváciu. Obsahuje údaje o Pythone, veľkosť na disku, výsledky bezpečnostnej kontroly, prehľad licencií, pôvod knižníc aj informácie o vašich lokálnych moduloch a <code>pip -e</code> projektoch. Na výber máte viacero štýlov vzhľadu (<em>štandardný, kompaktný, bezpečnostný, tmavý</em>).</p>
+        </div>
+
+        <!-- 18. Local Linker -->
+        <div class="content-card">
+            <h3>🔗 Local Linker – Zdieľanie kódu</h3>
+            <p>Zdieľajte vlastný kód medzi projektmi <strong>bez kopírovania súborov</strong> – zmena v zdieľanom priečinku sa okamžite prejaví všade. Ak dodržíte správnu štruktúru ciest pri nalinkovaní, po dokončení vývoja stačí kód prekopírovať do projektu a importy ostanú rovnaké (jeho externé knižnice len dopíšete do <code>requirements.txt</code>, keďže pri odpojení sa nepoužívané balíčky automaticky upracú). Zároveň stráži závislosti, opravuje cesty na USB a pribalí kód do <code>.exe</code>.</p>
+        </div>
+
+        <!-- 19. Podpora Cursor AI -->
+        <div class="content-card">
+            <h3>🤖 Podpora Cursor AI</h3>
+            <p>Popri VS Code môžete naplno používať aj <strong>Cursor AI</strong>. VenvHub automaticky udržiava zosynchronizované nastavenia projektov, úlohy aj klávesové skratky pre oba editory, podporuje samostatné používateľské profily a prenosné verzie oboch editorov. Sám sleduje, ktoré editory máte v počítači dostupné, a medzi nimi sa ľahko prepnete v nastaveniach.</p>
+        </div>
+
+        <!-- 20. Podpora pre Windows aj Linux -->
+        <div class="content-card">
+            <h3>🐧 Podpora pre Windows aj Linux</h3>
+            <p>Aplikácia funguje natívne na <strong>Windows aj Linuxe</strong>. Na Linuxe ukladá nastavenia na správne systémové miesta, vie automaticky otvárať obľúbené terminály a pamätá si pozície okien aj pri práci s viacerými monitormi. Funkcie špecifické len pre Windows sa na Linuxe automaticky skryjú, takže prostredie zostáva čisté a prehľadné.</p>
+        </div>
+
+        <!-- 21. Rozšírené nastavenia pre UV -->
+        <div class="content-card">
+            <h3>⚡ Rozšírené nastavenia pre UV</h3>
+            <p>Keď si vyberiete rýchly inštalátor <code>uv</code>, v nastaveniach sa automaticky zobrazí dodatočný panel. Môžete si zvoliť vlastný priečinok pre cache, zapnúť <strong>offline režim</strong> bez pripojenia na internet alebo si nastaviť vlastnú cestu k programu. V prenosnom USB režime sú cesty automaticky chránené, pri problémoch sa všetko vráti do bezpečného predvoleného stavu a na Linuxe sa automaticky strážia prístupové práva.</p>
+        </div>
+
+        <!-- 22. Strážca pádov (Crash Reporter) -->
+        <div class="content-card">
+            <h3>🚨 Strážca pádov (Crash Reporter)</h3>
+            <p>Ak by aplikácia niekedy neočakávane spadla (vrátane hlbších systémových chýb), samostatný strážny proces to zachytí a zapíše zrozumiteľný záznam do priečinka s logmi. Pri probléme sa zobrazí jasné upozornenie s možnosťou jedným klikom otvoriť priečinok s výpismi. Staršie záznamy (nad <strong>30 dní</strong>) sa mažú automaticky, aby vám nezaberali miesto.</p>
+        </div>
+
+        <!-- 23. Živé prepínanie jazykov -->
+        <div class="content-card">
+            <h3>🌐 Živé prepínanie jazykov (SK, EN, RU)</h3>
+            <p>VenvHub Pro hovorí po <strong>slovensky, anglicky a rusky</strong>. Pri prvom spustení automaticky vyberie jazyk vášho systému (inak angličtinu). Jazyk môžete kedykoľvek prepnúť priamo v nastaveniach a všetky otvorené okná sa okamžite preložia <strong>bez potreby reštartovať aplikáciu</strong>.</p>
+        </div>
+
+        <!-- 24. Ochrana proti duplicitám & Aktualizácie -->
+        <div class="content-card">
+            <h3>🔒 Bez duplicitných okien & Aktualizácie</h3>
+            <p>Ak omylom kliknete na ikonu programu druhýkrát, VenvHub neotvorí ďalšiu kópiu – jednoducho vytiahne do popredia už bežiace okno. Zároveň na pozadí nenápadne kontroluje novšie vydania na GitHube a ak vyjde aktualizácia, priamo v lište okna vám zobrazí tlačidlo na jej stiahnutie.</p>
+        </div>
+
+        <!-- 25. Editovateľné projekty (pip -e) -->
+        <div class="content-card">
+            <h3>✏️ Editovateľné projekty (<code>pip -e</code>)</h3>
+            <p>Pre projekty pripojené v režime <code>pip -e</code> ponúka VenvHub samostatné okno so sledovaním ich závislostí a prenosnými relatívnymi cestami.</p>
+        </div>
+
+        <!-- 26. Python Stacky (49 hotových presetov) -->
+        <div class="content-card">
+            <h3>📦 Python Stacky (49 hotových presetov)</h3>
+            <p>Na rozdiel od klasických šablón či <code>requirements.txt</code> váš projektový súbor ostáva čistý. Vyberte si z <strong>49 hotových stackov</strong> (AI/ML, Data, Web, Vision, veda, Cloud, boty, aplikácie) – VenvHub doinštaluje len to, čo chýba, stráži ich pred omylovým zmazaním alebo prepisom a umožní ich kombinovať. Po odškrtnutí odstráni len balíčky, ktoré nepotrebuje nič iné.</p>
+        </div>
+
+        <!-- 27. IDE Stacky (13 balíkov pre editor) -->
+        <div class="content-card">
+            <h3>💻 IDE Stacky (13 balíkov pre editor)</h3>
+            <p>Pripravte si <strong>VS Code aj Cursor AI</strong> jedným kliknutím cez <strong>13 hotových balíkov</strong> (ikony, Ruff, Black, Jupyter, Docker, Git, SQL, REST a ďalšie). Rozšírenia sa do profilu nainštalujú iba raz a <strong>pri odškrtnutí sa zámerne nemažú</strong>, aby sa nepokazili iné projekty. Nastavenia, úlohy a skratky sa synchronizujú do <code>.vscode</code> aj <code>.cursor</code> naraz a po odpojení sa vymaže len to, čo balík sám pridal – vaše vlastné úpravy ostanú nedotknuté.</p>
+        </div>
     </div>
 </section>
 
@@ -139,18 +279,6 @@
     <p style="color: #666; margin-bottom: 25px;">Sledujte vývoj projektu, zapojte sa do diskusií alebo si pozrite videonávody a ukážky nových funkcií.</p>
     
     <div class="grid-3" style="grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));">
-
-        <!-- Reddit Card -->
-        <div class="content-card" style="border-top: 4px solid #FF4500;">
-            <h3 style="color: #FF4500;">👾 Reddit Profil</h3>
-            <p>Oficiálny vývojársky Reddit profil pre diskusie, otázky & odpovede, spätne väzby a komunikáciu ohľadom projektu VenvHub Pro.</p>
-            <div style="font-size: 13px; color: #888; margin: 15px 0 10px 0;">
-                <strong>Používateľ:</strong> u/Schnidi01
-            </div>
-            <div>
-                <a href="https://www.reddit.com/user/Schnidi01/" target="_blank" rel="noopener noreferrer" class="btn" style="background-color: #FF4500; color: white; width: 100%; text-align: center;">Navštíviť u/Schnidi01</a>
-            </div>
-        </div>
 
         <!-- YouTube Card -->
         <div class="content-card" style="border-top: 4px solid #FF0000;">

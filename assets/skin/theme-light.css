@@ -1,0 +1,67 @@
+/* ========================================================
+   Company: Seal and Lube, spol. s r.o.
+   File: assets/skin/theme-light.css
+   Theme: Modern Clean Light & Electric Blue
+======================================================== */
+
+:root {
+    /* Hlavné akcentové farby */
+    --primary-color: #007acc;
+    --primary-hover: #005999;
+    --primary-glow: rgba(0, 122, 204, 0.2);
+    --primary-subtle: rgba(0, 122, 204, 0.08);
+    --primary-border: rgba(0, 122, 204, 0.3);
+
+    /* Pozadia */
+    --bg-body: #f8fafc;
+    --bg-body-gradient: none;
+    --bg-header: #ffffff;
+    --bg-card: #ffffff;
+    --bg-card-hover: #f1f5f9;
+    --bg-card-alt: #f8fafc;
+    --bg-footer: #0f172a;
+    --bg-input: #ffffff;
+
+    /* Typografia a text */
+    --text-main: #334155;
+    --text-muted: #64748b;
+    --text-heading: #0f172a;
+    --text-inverse: #ffffff;
+    --text-accent: #007acc;
+
+    /* Rámiky a oddeľovače */
+    --border-color: #e2e8f0;
+    --border-color-hover: #007acc;
+
+    /* Tiene */
+    --shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.04);
+    --shadow-md: 0 6px 16px rgba(0, 0, 0, 0.08);
+    --shadow-lg: 0 12px 28px rgba(0, 0, 0, 0.12);
+
+    /* Komponenty - Hero & Bannery */
+    --hero-bg: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+    --banner-bg: #ffffff;
+
+    /* Odznaky (Badges) */
+    --badge-current-bg: #dcfce7;
+    --badge-current-text: #15803d;
+    --badge-current-border: #bbf7d0;
+
+    --badge-upcoming-bg: #e0f2fe;
+    --badge-upcoming-text: #0369a1;
+    --badge-upcoming-border: #bae6fd;
+
+    --badge-planned-bg: #fef3c7;
+    --badge-planned-text: #b45309;
+    --badge-planned-border: #fde68a;
+
+    /* Boxy pre manuál (Tip / Alert / Code) */
+    --code-bg: #f1f5f9;
+    --code-color: #e11d48;
+    --tip-bg: #f0f9ff;
+    --tip-border: #0284c7;
+    --tip-text: #0369a1;
+    --alert-bg: #fef2f2;
+    --alert-border: #ef4444;
+    --alert-text: #b91c1c;
+}

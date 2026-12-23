@@ -1,122 +1,238 @@
-/* =========================================
+/* ==========================================================================
    Company: Seal and Lube, spol. s r.o.
-   Author: Ing. Viliam Schneider
    File: assets/css/manual/manual_css.css
-========================================= */
+   Description: Kompletné rozloženie (layout) a štýlovanie pre Manuál.
+   Farby sa ťahajú dynamicky zo skinu (theme-dark.css / theme-light.css).
+========================================================================== */
 
-:root {
-    --bg-dark: #0f172a;
-    --sidebar-bg: #1e293b;
-    --sidebar-hover: #334155;
-    --accent: #38bdf8;
-    --accent-hover: #0ea5e9;
-    --text-main: #334155;
-    --text-heading: #0f172a;
-    --border-color: #e2e8f0;
-    --sidebar-width: 300px;
-}
+
+/* ==========================================================================
+   1. ZÁKLADNÝ RESET A GLOBÁLNA TYPOGRAFIA
+   Tieto pravidlá zabezpečujú, aby prehliadač neodsadzoval prvky svojvoľne
+   a aby sa boxy rátali vrátane paddingu a rámikov.
+========================================================================== */
 
 * {
-    box-sizing: border-box;
+    box-sizing: border-box; /* Výška a šírka prvkov zahŕňa aj padding a border */
     margin: 0;
     padding: 0;
 }
 
+html {
+    scroll-behavior: smooth; /* Plynulé posúvanie pri kliknutí na podkapitoly */
+}
+
 body {
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-    color: var(--text-main);
-    background-color: #f8fafc;
-    line-height: 1.6;
+    font-family: 'Inter', system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: var(--text-main, #f3f4f6);        /* Hlavná farba textu z aktívnej témy */
+    background-color: var(--bg-body, #0a0c10); /* Pozadie celej stránky z aktívnej témy */
+    line-height: 1.6;                         /* Čitateľná výška riadku */
 }
 
-/* --- ROZLOŽENIE (DESKTOP) --- */
+
+/* ==========================================================================
+   2. HLAVNÉ ROZLOŽENIE STRÁNKY (DESKTOP)
+   Definuje rozdelenie obrazovky na bočný panel vľavo a obsah vpravo.
+========================================================================== */
+
 .manual-layout {
-    display: flex;
-    min-height: 100vh;
+    display: flex;       /* Vedľa seba: vľavo .sidebar, vpravo .main-content */
+    min-height: 100vh;   /* Roztiahnutie cez celú výšku okna */
+    width: 100%;
 }
 
-/* --- BOČNÝ PANEL (SIDEBAR) --- */
+
+/* ==========================================================================
+   3. BOČNÝ PANEL (SIDEBAR) - DESKTOP
+   Ľavý fixný stĺpec s navigáciou a nastaveniami.
+========================================================================== */
+
 .sidebar {
-    width: var(--sidebar-width);
-    background-color: var(--sidebar-bg);
-    color: #f8fafc;
-    flex-shrink: 0;
-    height: 100vh;
-    position: sticky;
+    width: 320px;                             /* Pevná šírka bočného panelu */
+    background-color: var(--bg-card, #121620);/* Tmavé/svetlé pozadie karty z témy */
+    color: var(--text-main, #f3f4f6);
+    flex-shrink: 0;                           /* Zákaz zmenšovania šírky panelu */
+    height: 100vh;                            /* Celá výška okna */
+    position: sticky;                         /* Panel ostáva na mieste pri skrollovaní */
     top: 0;
-    overflow-y: auto;
+    overflow-y: auto;                         /* Vlastný vertikálny scrollbar pri dlhom obsahu */
     display: flex;
     flex-direction: column;
-    border-right: 1px solid #334155;
+    border-right: 1px solid var(--border-color, #232a3b); /* Oddeľovacia čiara vpravo */
     z-index: 1000;
 }
 
+/* Hlavička bočného panelu (názov, odkaz späť, prepínače) */
 .sidebar-header {
     padding: 20px;
-    background-color: #0f172a;
-    border-bottom: 1px solid #334155;
+    background-color: var(--bg-card-alt, #0e121a); /* Mierne odlišné podfarbenie hlavičky */
+    border-bottom: 1px solid var(--border-color, #232a3b);
 }
 
+/* Odkaz "← Späť na web VenvHub" */
 .back-home-link {
     display: inline-block;
-    color: var(--accent);
+    color: var(--primary-color, #f59e0b);     /* Zlatá/modrá akcentová farba */
     text-decoration: none;
     font-size: 13px;
-    font-weight: bold;
-    margin-bottom: 10px;
-    transition: color 0.2s;
+    font-weight: 700;
+    margin-bottom: 12px;
+    transition: color 0.2s ease;
 }
 
 .back-home-link:hover {
-    color: #fff;
+    color: var(--text-heading, #ffffff);      /* Zosvetlenie pri prejdení myšou */
 }
 
+/* Hlavný nápis "Dokumentácia" v sidebare */
 .sidebar-header h2 {
-    font-size: 18px;
-    color: #fff;
+    font-size: 20px;
+    font-weight: 800;
+    color: var(--text-heading, #ffffff);
     margin-bottom: 2px;
 }
 
+/* Verzia manuálu (sivý podnadpis "Užívateľský Manuál v2.5") */
 .manual-badge {
     font-size: 12px;
-    color: #94a3b8;
+    color: var(--text-muted, #9ca3af);
+    display: block;
+    margin-bottom: 15px;
 }
 
-/* --- NAVIGAČNÉ ODKAZY --- */
-.nav-links {
-    padding: 15px 10px;
-    display: flex;
-    flex-direction: column;
+
+/* ==========================================================================
+   4. OVLÁDACIE PRVKY: PREPÍNAČ TÉMY A JAZYKOVÝ DROPDOWN
+   Tieto pravidlá platia UNIVERZÁLNE:
+   - pre select a jazyk v sidebare (desktop)
+   - pre jazykové tlačidlo v mobilnej lište (mobil)
+========================================================================== */
+
+/* Spoločný vzhľad interaktívnych tlačidiel a selectboxu */
+.sidebar-header select,
+.sidebar-header .lang-btn,
+.mobile-header .lang-btn {
+    height: 36px;
+    background-color: var(--bg-card, #121620);
+    color: var(--text-main, #f3f4f6);
+    border: 1px solid var(--border-color, #232a3b);
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 0 10px;
+    cursor: pointer;
+    outline: none;
+    transition: all 0.2s ease;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     gap: 4px;
 }
 
+/* Zvýraznenie orámovania pri prejdení myšou */
+.sidebar-header select:hover,
+.sidebar-header .lang-btn:hover,
+.mobile-header .lang-btn:hover {
+    border-color: var(--primary-color, #f59e0b);
+    color: var(--primary-color, #f59e0b);
+}
+
+/* Relatívny obalovač pre dropdown, aby sa menu rozbalilo presne pod tlačidlom */
+.lang-switcher {
+    position: relative;
+}
+
+.sidebar-header .lang-switcher {
+    flex: 1; /* V sidebare zaberie polovicu dostupnej šírky vedľa selectu */
+}
+
+.sidebar-header .lang-btn {
+    width: 100%; /* Tlačidlo jazyka v sidebare vyplní celú šírku svojho obalu */
+}
+
+/* Samotné rozbaľovacie menu jazykov (SK / EN)
+   DÔLEŽITÉ: Musí byť 'display: none', aby sa nezobrazovali modré odkazy na stránke! */
+.lang-dropdown {
+    display: none;                            /* Štandardne skryté */
+    position: absolute;
+    top: calc(100% + 5px);                    /* 5px pod tlačidlom */
+    right: 0;                                 /* Zarovnanie k pravému okraju tlačidla */
+    min-width: 130px;
+    background-color: var(--bg-card, #121620);/* Plné pozadie karty, aby nepresvital text pod ním */
+    border: 1px solid var(--border-color, #232a3b);
+    border-radius: 6px;
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5); /* Tieň, aby menu vystúpilo do priestoru */
+    overflow: hidden;
+    z-index: 2000;                            /* Nadradená vrstva nad všetkým ostatným */
+}
+
+/* Trieda, ktorú JavaScript pridá po kliknutí na tlačidlo */
+.lang-dropdown.show {
+    display: block !important;                /* Zobrazí menu */
+}
+
+/* Jednotlivé riadky v rozbaľovacom menu (Slovenčina / English) */
+.lang-dropdown a {
+    display: block;
+    padding: 10px 14px;
+    color: var(--text-muted, #9ca3af);
+    text-decoration: none;                    /* Zruší modré podčiarknutie odkazu */
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;                      /* Text sa nezalomí do dvoch riadkov */
+    transition: all 0.2s ease;
+}
+
+/* Zvýraznenie riadku pri prejdení kurzorom */
+.lang-dropdown a:hover {
+    background-color: var(--primary-color, #f59e0b);
+    color: var(--text-inverse, #000000);
+    font-weight: 700;
+}
+
+
+/* ==========================================================================
+   5. DYNAMICKÝ ZOZNAM KAPITÔL V SIDEBARE
+   Generuje ho chapter_numering.js.
+========================================================================== */
+
+.nav-links {
+    padding: 15px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px; /* Medzera medzi jednotlivými kapitolami */
+}
+
+/* Hlavná kapitola (napr. "1. Inštalácia") */
 .nav-item {
     display: block;
-    color: #cbd5e1;
+    color: var(--text-muted, #9ca3af);
     text-decoration: none;
     padding: 10px 14px;
     border-radius: 6px;
     font-size: 14px;
     font-weight: 500;
-    transition: background-color 0.2s, color 0.2s;
+    transition: all 0.2s ease;
+    line-height: 1.4;
 }
 
 .nav-item:hover {
-    background-color: var(--sidebar-hover);
-    color: #fff;
+    background-color: var(--primary-subtle, rgba(245, 158, 11, 0.1));
+    color: var(--text-heading, #ffffff);
 }
 
+/* Práve aktívna otvorená kapitola */
 .nav-item.active {
-    background-color: #0284c7;
-    color: #fff;
-    font-weight: bold;
+    background-color: var(--primary-color, #f59e0b);
+    color: var(--text-inverse, #000000);
+    font-weight: 700;
 }
 
-/* Podkapitoly */
+/* Kontajner pre podkapitoly (napr. "1.1 Postup inštalácie") */
 .sub-nav {
-    margin-left: 15px;
+    margin-left: 15px;                        /* Odsadenie doprava */
     padding-left: 10px;
-    border-left: 2px solid #334155;
+    border-left: 2px solid var(--border-color, #232a3b); /* Vertikálna vodiaca línia */
     margin-top: 4px;
     margin-bottom: 8px;
     display: flex;
@@ -124,83 +240,100 @@ body {
     gap: 2px;
 }
 
+/* Odkaz na podkapitolu */
 .sub-item {
     display: block;
-    color: #94a3b8;
+    color: var(--text-muted, #9ca3af);
     text-decoration: none;
     padding: 6px 8px;
     border-radius: 4px;
     font-size: 13px;
-    transition: color 0.2s;
+    transition: color 0.2s ease;
+    line-height: 1.3;
 }
 
 .sub-item:hover {
-    color: var(--accent);
+    color: var(--primary-color, #f59e0b);
 }
 
-/* --- OBSAHOVÁ ČASŤ (MAIN CONTENT) --- */
+
+/* ==========================================================================
+   6. HLAVNÝ OBSAHOVÝ BLOK DOKUMENTÁCIE (PRAVÁ ČASŤ)
+========================================================================== */
+
 .main-content {
-    flex: 1;
-    min-width: 0;
+    flex: 1;                                  /* Vyplní zvyšok šírky obrazovky */
+    min-width: 0;                             /* Zabraňuje pretečeniu flexboxu pri širokých tabuľkách */
     padding: 40px;
-    max-width: 1000px;
-    margin: 0 auto;
+    max-width: 1050px;
+    margin: 0 auto;                           /* Vycentrovanie obsahu */
 }
 
+/* Biely / Tmavý box, v ktorom je text kapitoly */
 .content-wrapper {
-    background: #fff;
+    background: var(--bg-card, #121620);
     padding: 40px;
-    border-radius: 8px;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
-    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+    border: 1px solid var(--border-color, #232a3b);
 }
 
-/* Typografia manuálu */
+/* Hlavný nadpis kapitoly (H1) */
 .content-wrapper h1 {
     font-size: 28px;
-    color: var(--text-heading);
+    font-weight: 800;
+    color: var(--text-heading, #ffffff);
     margin-bottom: 20px;
-    border-bottom: 2px solid var(--border-color);
-    padding-bottom: 10px;
+    border-bottom: 2px solid var(--border-color, #232a3b);
+    padding-bottom: 12px;
 }
 
+/* Podnadpisy v texte (H2, H3) */
 .content-wrapper h2 {
-    font-size: 20px;
-    color: var(--text-heading);
+    font-size: 21px;
+    font-weight: 700;
+    color: var(--text-heading, #ffffff);
     margin-top: 30px;
     margin-bottom: 12px;
 }
 
 .content-wrapper h3 {
-    font-size: 16px;
-    color: #1e293b;
+    font-size: 17px;
+    font-weight: 600;
+    color: var(--text-heading, #ffffff);
     margin-top: 20px;
     margin-bottom: 8px;
 }
 
+/* Odseky a zoznamy */
 .content-wrapper p {
     margin-bottom: 16px;
+    color: var(--text-main, #f3f4f6);
+    line-height: 1.7;
 }
 
-.content-wrapper ol, .content-wrapper ul {
+.content-wrapper ol, 
+.content-wrapper ul {
     margin-bottom: 16px;
     padding-left: 25px;
+    color: var(--text-main, #f3f4f6);
 }
 
 .content-wrapper li {
     margin-bottom: 8px;
 }
 
+/* Formátovanie kódu v texte `pip install ...` */
 .content-wrapper code {
-    background-color: #f1f5f9;
-    color: #e11d48;
+    background-color: var(--code-bg, #1e2536);
+    color: var(--code-color, #fb7185);
     padding: 2px 6px;
     border-radius: 4px;
     font-size: 13px;
-    font-family: monospace;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
-/* Tabuľky v manuáli s vodorovným posuvníkom */
+/* Responzívne tabuľky (ak sú širšie ako displej, dá sa vodorovne scrollovať) */
 .table-responsive {
     overflow-x: auto;
     margin: 20px 0;
@@ -211,18 +344,19 @@ body {
     border-collapse: collapse;
 }
 
-.table-responsive th, .table-responsive td {
+.table-responsive th, 
+.table-responsive td {
     padding: 10px 12px;
-    border: 1px solid var(--border-color);
+    border: 1px solid var(--border-color, #232a3b);
     font-size: 14px;
 }
 
 .table-responsive th {
-    background-color: #f1f5f9;
-    color: #0f172a;
+    background-color: var(--bg-card-alt, #0e121a);
+    color: var(--text-heading, #ffffff);
 }
 
-/* Boxy (Tip a Alert) */
+/* Informačné a chybové boxy (Tip / Upozornenie) */
 .tip, .alert {
     padding: 15px 20px;
     border-radius: 6px;
@@ -231,150 +365,176 @@ body {
 }
 
 .tip {
-    background-color: #f0f9ff;
-    border-left: 4px solid #0284c7;
-    color: #0369a1;
+    background-color: var(--tip-bg, rgba(56, 189, 248, 0.08));
+    border-left: 4px solid var(--tip-border, #0284c7);
+    color: var(--tip-text, #7dd3fc);
 }
 
 .alert {
-    background-color: #fef2f2;
-    border-left: 4px solid #ef4444;
-    color: #b91c1c;
+    background-color: var(--alert-bg, rgba(239, 68, 68, 0.08));
+    border-left: 4px solid var(--alert-border, #ef4444);
+    color: var(--alert-text, #fca5a5);
 }
 
-/* --- SPODNÁ NAVIGÁCIA MEDZI KAPITOLAMI --- */
+
+/* ==========================================================================
+   7. SPODNÁ NAVIGÁCIA MEDZI KAPITOLAMI
+   Tlačidlá "← Predchádzajúca" a "Ďalšia kapitola →" pod textom.
+========================================================================== */
+
 .chapter-navigation {
     display: flex;
     justify-content: space-between;
     gap: 15px;
-    margin-top: 30px;
+    margin-top: 35px;
+    padding-top: 20px;
+    border-top: 1px solid var(--border-color, #232a3b);
 }
 
 .nav-btn {
     flex: 1;
-    background: #fff;
-    border: 1px solid var(--border-color);
+    background: var(--bg-card-alt, #0e121a);
+    border: 1px solid var(--border-color, #232a3b);
     padding: 15px 20px;
     border-radius: 8px;
     cursor: pointer;
     text-align: left;
     display: flex;
     flex-direction: column;
-    transition: border-color 0.2s, box-shadow 0.2s;
+    text-decoration: none;
+    transition: all 0.2s ease;
 }
 
 .nav-btn.next-btn {
-    text-align: right;
+    text-align: right; /* Tlačidlo "Ďalšia" je zarovnané doprava */
 }
 
 .nav-btn:hover {
-    border-color: #0284c7;
-    box-shadow: 0 2px 8px rgba(2, 132, 199, 0.15);
+    border-color: var(--primary-color, #f59e0b);
+    box-shadow: 0 2px 10px var(--primary-glow, rgba(245, 158, 11, 0.25));
 }
 
 .nav-btn .sub-text {
     font-size: 12px;
-    color: #64748b;
+    color: var(--text-muted, #9ca3af);
     font-weight: 500;
 }
 
 .nav-btn .title-text {
     font-size: 15px;
-    font-weight: bold;
-    color: #0f172a;
-    margin-top: 2px;
+    font-weight: 700;
+    color: var(--text-heading, #ffffff);
+    margin-top: 4px;
 }
 
-/* --- MOBILNÉ ROZHRANIE (RESPONZIVITA) --- */
+
+/* ==========================================================================
+   8. MOBILNÉ ROZHRANIE - PREDVOLENÝ STAV NA DESKTOPE
+   Na širokých monitoroch sú mobilné prvky VŽDY SKRYTÉ.
+========================================================================== */
+
 .mobile-header {
-    display: none;
+    display: none; /* Skryté na PC */
 }
 
 .sidebar-overlay {
-    display: none;
+    display: none; /* Skryté na PC */
 }
 
+
+/* ==========================================================================
+   9. MOBILNÁ RESPONZIVITA (@media pod 768px)
+   Aktivuje sa automaticky na mobiloch, tabletoch alebo zúžených oknách PC.
+========================================================================== */
+
 @media (max-width: 768px) {
+    /* Mobilná horná lišta: [☰ Kapitoly] [Názov] [Jazyk ▾] [🏠] */
     .mobile-header {
-        display: flex;
+        display: flex;                        /* Zobrazí lištu na mobile */
         align-items: center;
         justify-content: space-between;
-        background-color: #0f172a;
-        color: #fff;
-        padding: 12px 15px;
+        background-color: var(--bg-card-alt, #0e121a);
+        color: var(--text-heading, #ffffff);
+        padding: 10px 15px;
         position: sticky;
         top: 0;
         z-index: 1100;
-        box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+        border-bottom: 1px solid var(--border-color, #232a3b);
     }
 
+    /* Tlačidlo "☰ Kapitoly" vľavo hore */
     .mobile-menu-btn {
-        background: #1e293b;
-        color: #fff;
-        border: 1px solid #334155;
+        background: var(--bg-card, #121620);
+        color: var(--text-heading, #ffffff);
+        border: 1px solid var(--border-color, #232a3b);
         padding: 6px 12px;
         border-radius: 6px;
-        font-size: 14px;
+        font-size: 13px;
         font-weight: bold;
         cursor: pointer;
-        display: flex;
-        align-items: center;
-        gap: 6px;
     }
 
+    /* Skrátený titulok v strede mobilnej lišty */
     .mobile-doc-title {
-        font-size: 14px;
+        font-size: 13px;
         font-weight: 600;
-        color: #cbd5e1;
+        color: var(--text-muted, #9ca3af);
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
-        max-width: 160px;
+        max-width: 140px;
     }
 
+    /* Domovská ikona 🏠 */
     .mobile-home-btn {
         font-size: 18px;
         text-decoration: none;
+        line-height: 1;
     }
 
-    /* Bočný panel ako vysúvacia zásuvka (Off-Canvas) */
+    /* Transformácia bočného panelu na vysúvaciu zásuvku (Off-canvas) */
     .sidebar {
         position: fixed;
         left: 0;
         top: 0;
         bottom: 0;
-        transform: translateX(-100%);
-        transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        transform: translateX(-100%);          /* Predvolene zasunutý vľavo mimo obrazovky */
+        transition: transform 0.3s ease;       /* Hladké vysunutie */
         z-index: 1200;
-        width: 280px;
-        box-shadow: 4px 0 15px rgba(0,0,0,0.4);
+        width: 290px;
+        box-shadow: 4px 0 20px rgba(0, 0, 0, 0.6);
     }
 
+    /* Trieda 'open', ktorú JavaScript pridá po kliknutí na "☰ Kapitoly" */
     .sidebar.open {
-        transform: translateX(0);
+        transform: translateX(0);              /* Vysunie panel na obrazovku */
     }
 
+    /* Tmavý priesvitný filter cez zvyšok stránky pri otvorenom paneli */
     .sidebar-overlay {
         position: fixed;
         inset: 0;
-        background-color: rgba(0,0,0,0.5);
+        background-color: rgba(0, 0, 0, 0.6);
         z-index: 1150;
         display: none;
         backdrop-filter: blur(2px);
     }
 
+    /* Aktivácia filtra cez JS */
     .sidebar-overlay.active {
         display: block;
     }
 
+    /* Zmenšenie vnútorných okrajov pre menšie displeje */
     .main-content {
-        padding: 15px;
+        padding: 12px;
     }
 
     .content-wrapper {
-        padding: 20px;
+        padding: 18px;
     }
 
+    /* Tlačidlá navigácie pod kapitolou sa na mobile zoradia pod seba */
     .chapter-navigation {
         flex-direction: column;
     }

@@ -1,9 +1,9 @@
-/* =========================================
+/* ==========================================================================
    Company: Seal and Lube, spol. s r.o.
    Author: Ing. Viliam Schneider
    File: assets/js/manual/chapter_numering.js
-   Description: Dynamic documentation engine with SEO URL routing & dynamic per-chapter SEO
-========================================= */
+   Description: Dynamický engine dokumentácie s bleskovou keškou (sessionStorage)
+========================================================================== */
 
 let chaptersList = [];
 let currentChapterIndex = 0;
@@ -13,7 +13,7 @@ document.addEventListener('DOMContentLoaded', () => {
     initMobileDrawer();
     initLanguageDropdowns();
 
-    // 1. Zistenie jazyka z URL (?lang=..) -> pamäť -> predvolený 'sk'
+    // 1. Zistenie jazyka: z URL (?lang=..) -> pamäť prehliadača -> predvolený 'sk'
     const urlParams = new URLSearchParams(window.location.search);
     const lang = urlParams.get('lang') || localStorage.getItem('venvhub_lang') || 'sk';
 
@@ -35,10 +35,10 @@ window.loadLanguage = async function(lang, pushToHistory = true) {
     currentLanguage = lang;
     localStorage.setItem('venvhub_lang', lang);
 
-    // Aktualizácia textov a spätných odkazov na portál
+    // Aktualizácia textov rozhrania a spätných odkazov
     updateLanguageLabels(lang);
 
-    // Načítanie obsahu kapitol
+    // Načítanie obsahu kapitol (z kešky alebo zo súborov)
     await loadModularManual(lang, pushToHistory);
 
     document.getElementById('desktopLangDropdown')?.classList.remove('show');
@@ -62,36 +62,54 @@ window.addEventListener('popstate', () => {
 });
 
 /**
- * Načíta manifest.json a paralelne stiahne čisté JSON súbory kapitol
+ * Načíta manifest.json a kapitoly s využitím bleskovej pamäte sessionStorage
  */
 async function loadModularManual(lang, pushToHistory = true) {
     try {
-        const manifestRes = await fetch('../assets/manual/manifest.json');
-        if (!manifestRes.ok) {
-            throw new Error(`Nepodarilo sa načítať manifest.json (HTTP ${manifestRes.status})`);
-        }
-        const fileNames = await manifestRes.json();
+        const cacheKey = `venvhub_manual_chapters_${lang}`;
 
-        const fetchPromises = fileNames.map(async (fileName) => {
-            const filePath = `../assets/manual/${lang}/${fileName}.json`;
-            const res = await fetch(filePath);
-            if (!res.ok) {
-                throw new Error(`Súbor "${fileName}.json" neexistuje (HTTP ${res.status})`);
+        // 1. KONTROLA VYROVNÁVACEJ PAMÄTE: Máme už kapitoly stiahnuté v RAM?
+        const cachedChapters = sessionStorage.getItem(cacheKey);
+
+        if (cachedChapters) {
+            // OKAMŽITÉ načítanie z pamäte (0 milisekúnd sieťového čakania)
+            chaptersList = JSON.parse(cachedChapters);
+        } else {
+            // 2. PRVÉ NAČÍTANIE: Stiahne manifest a všetkých 14 kapitol paralelne
+            const manifestRes = await fetch('../assets/manual/manifest.json');
+            if (!manifestRes.ok) {
+                throw new Error(`Nepodarilo sa načítať manifest.json (HTTP ${manifestRes.status})`);
             }
-            const rawText = await res.text();
+            const fileNames = await manifestRes.json();
+
+            const fetchPromises = fileNames.map(async (fileName) => {
+                const filePath = `../assets/manual/${lang}/${fileName}.json`;
+                const res = await fetch(filePath);
+                if (!res.ok) {
+                    throw new Error(`Súbor "${fileName}.json" neexistuje (HTTP ${res.status})`);
+                }
+                const rawText = await res.text();
+                try {
+                    return JSON.parse(rawText);
+                } catch (jsonErr) {
+                    throw new Error(`Chyba syntaxe v "${fileName}.json": ${jsonErr.message}`);
+                }
+            });
+
+            chaptersList = await Promise.all(fetchPromises);
+
+            // Uložíme do pamäte relácie pre okamžité ďalšie prepnutia
             try {
-                return JSON.parse(rawText);
-            } catch (jsonErr) {
-                throw new Error(`Chyba syntaxe v "${fileName}.json": ${jsonErr.message}`);
+                sessionStorage.setItem(cacheKey, JSON.stringify(chaptersList));
+            } catch (e) {
+                console.warn('sessionStorage je nedostupná');
             }
-        });
+        }
 
-        chaptersList = await Promise.all(fetchPromises);
-
-        // Vykreslenie bočného menu s novými SEO URL adresami
+        // Vykreslenie bočného menu
         renderSidebar();
 
-        // 2. Vyhľadanie kapitoly podľa URL parametra ?ch=... alebo starého hashu #...
+        // Vyhľadanie kapitoly podľa URL parametra ?ch=... alebo kotvy #...
         const urlParams = new URLSearchParams(window.location.search);
         const chParam = urlParams.get('ch');
         const hash = window.location.hash.replace('#', '');
@@ -127,7 +145,7 @@ async function loadModularManual(lang, pushToHistory = true) {
 }
 
 /**
- * Vykreslí bočné menu s čistými SEO odkazmi (?lang=en&ch=...)
+ * Vykreslí bočné menu navigácie
  */
 function renderSidebar() {
     const nav = document.getElementById('sidebarNav');
@@ -188,7 +206,7 @@ function renderSidebar() {
 }
 
 /**
- * Zostaví a zobrazí čistý HTML obsah a aktualizuje URL aj SEO metadáta
+ * Zostaví a zobrazí HTML obsah vybranej kapitoly
  */
 function showChapter(chIdx, targetSectionId = null, pushToHistory = true) {
     if (!chaptersList[chIdx]) return;
@@ -221,7 +239,7 @@ function showChapter(chIdx, targetSectionId = null, pushToHistory = true) {
 
     contentArea.innerHTML = html;
 
-    // 1. Aktualizácia URL adresy: index-manual.html?lang=en&ch=nazov_kapitoly
+    // Aktualizácia URL adresy bez znovunačítania stránky
     const sectionAnchor = targetSectionId ? `#${targetSectionId}` : '';
     const newUrl = `${window.location.pathname}?lang=${currentLanguage}&ch=${chapter.id}${sectionAnchor}`;
 
@@ -231,7 +249,7 @@ function showChapter(chIdx, targetSectionId = null, pushToHistory = true) {
         window.history.replaceState({ lang: currentLanguage, ch: chapter.id }, '', newUrl);
     }
 
-    // 2. Dynamická aktualizácia SEO hlavičky pre túto konkrétnu kapitolu
+    // Aktualizácia SEO hlavičky
     if (typeof updateSEOMetadata === 'function') {
         updateSEOMetadata(currentLanguage, chapter.id, '../assets');
     }
@@ -265,7 +283,7 @@ function scrollToSection(sectionId) {
 }
 
 /**
- * Aktualizuje spodné tlačidlá s čistými SEO URL odkazmi (?lang=en&ch=...)
+ * Aktualizuje spodné tlačidlá (Predchádzajúca / Nasledujúca kapitola)
  */
 function updateChapterNavigation(chIdx) {
     const prevBtn = document.getElementById('prevChapterBtn');
@@ -273,7 +291,7 @@ function updateChapterNavigation(chIdx) {
     const prevTitle = document.getElementById('prevChapterTitle');
     const nextTitle = document.getElementById('nextChapterTitle');
 
-    // 1. Predchádzajúca kapitola
+    // Predchádzajúca
     if (chIdx > 0) {
         const prevNum = chIdx;
         const prevChapter = chaptersList[chIdx - 1];
@@ -291,7 +309,7 @@ function updateChapterNavigation(chIdx) {
         prevBtn.onclick = null;
     }
 
-    // 2. Nasledujúca kapitola
+    // Nasledujúca
     if (chIdx < chaptersList.length - 1) {
         const nextNum = chIdx + 2;
         const nextChapter = chaptersList[chIdx + 1];
@@ -311,7 +329,7 @@ function updateChapterNavigation(chIdx) {
 }
 
 /**
- * Aktualizuje preklady rozhrania a synchronizuje spätný odkaz na portál
+ * Aktualizuje texty rozhrania vrátane prekladu prepínača tém
  */
 function updateLanguageLabels(lang) {
     const desktopLabel = document.getElementById('desktopLangLabel');
@@ -322,7 +340,10 @@ function updateLanguageLabels(lang) {
     const prevSubText = document.getElementById('prevSubText');
     const nextSubText = document.getElementById('nextSubText');
 
-    // Spätný odkaz na portál v rovnakom jazyku
+    // Položky prepínača tém
+    const themeDarkOpt = document.querySelector('#themeSelect option[value="dark"]');
+    const themeLightOpt = document.querySelector('#themeSelect option[value="light"]');
+
     const homeUrl = `../index.html?lang=${lang}`;
     if (backHome) backHome.href = homeUrl;
     if (mobileHome) mobileHome.href = homeUrl;
@@ -334,6 +355,10 @@ function updateLanguageLabels(lang) {
         if (manualBadge) manualBadge.textContent = 'User Manual v2.5';
         if (prevSubText) prevSubText.textContent = '← Previous';
         if (nextSubText) nextSubText.textContent = 'Next Chapter →';
+        
+        // Anglické názvy tém
+        if (themeDarkOpt) themeDarkOpt.textContent = '🌙 Dark';
+        if (themeLightOpt) themeLightOpt.textContent = '☀️ Light';
     } else {
         if (desktopLabel) desktopLabel.textContent = 'Slovenčina';
         if (mobileLabel) mobileLabel.textContent = 'SK';
@@ -341,6 +366,10 @@ function updateLanguageLabels(lang) {
         if (manualBadge) manualBadge.textContent = 'Užívateľský Manuál v2.5';
         if (prevSubText) prevSubText.textContent = '← Predchádzajúca';
         if (nextSubText) nextSubText.textContent = 'Ďalšia kapitola →';
+
+        // Slovenské názvy tém
+        if (themeDarkOpt) themeDarkOpt.textContent = '🌙 Tmavá';
+        if (themeLightOpt) themeLightOpt.textContent = '☀️ Svetlá';
     }
 }
 
@@ -362,7 +391,6 @@ function setupDropdown(btnId, dropdownId) {
         dropdown.classList.toggle('show');
     });
 
-    // Plynulé prepnutie jazyka cez data-lang atribút
     dropdown.querySelectorAll('a').forEach(link => {
         link.addEventListener('click', (e) => {
             e.preventDefault();

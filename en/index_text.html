@@ -17,7 +17,57 @@
     </div>
 
     <div id="releaseInfoBox" style="font-size: 13px; color: #a8b2bd;">
-        Direct link: Automatically fetches the latest release from GitHub Releases.
+        Direct link: Automatically loads the latest release from GitHub Releases.
+    </div>
+</section>
+
+<!-- SECTION: SHOWCASE CAROUSEL / INTERFACE PREVIEW -->
+<section class="showcase-slider-wrapper" id="showcaseSlider" style="margin: 35px 0;">
+    <div class="slider-viewport">
+        <!-- 1. Manager -->
+        <div class="slider-slide active" 
+             data-title="🖥️ Virtual Environment Manager (Manager)"
+             data-desc="Clear management of all Python environments in one place, one-click activation, and instant inspection of installed packages.">
+            <img src="assets/pictures/screen/manager.webp" onerror="this.onerror=null; this.src='assets/pictures/screen/manager.png';" alt="VenvHub Manager">
+        </div>
+
+        <!-- 2. Dependency Tree -->
+        <div class="slider-slide" 
+             data-title="🌳 Dependency & Conflict Tree (Dependency Tree)"
+             data-desc="A clear visual library hierarchy with automatic detection of version conflicts and redundant dependencies.">
+            <img src="assets/pictures/screen/depency_tree.webp" onerror="this.onerror=null; this.src='assets/pictures/screen/depency_tree.png';" alt="Dependency Tree">
+        </div>
+
+        <!-- 3. Security Audit -->
+        <div class="slider-slide" 
+             data-title="🛡️ Security Audit (Security Audit)"
+             data-desc="Automatic scanning of packages against global databases of known CVE vulnerabilities with direct recommendations for a safe version.">
+            <img src="assets/pictures/screen/security_audit.webp" onerror="this.onerror=null; this.src='assets/pictures/screen/security_audit.png';" alt="Security Audit">
+        </div>
+
+        <!-- 4. Snapshot -->
+        <div class="slider-slide" 
+             data-title="📸 Snapshots & Restore Points (Venv Snapshot)"
+             data-desc="Quick backups of the entire library state before installing new packages for safe experimentation and instant rollback.">
+            <img src="assets/pictures/screen/venv_snapshot.webp" onerror="this.onerror=null; this.src='assets/pictures/screen/venv_snapshot.png';" alt="Venv Snapshot">
+        </div>
+
+        <button class="slider-arrow prev" id="sliderPrevBtn" aria-label="Previous">❮</button>
+        <button class="slider-arrow next" id="sliderNextBtn" aria-label="Next">❯</button>
+    </div>
+
+    <!-- Footer: Title + Detailed description + Dots -->
+    <div class="slider-footer">
+        <div class="slider-caption" id="sliderCaption">🖥️ Virtual Environment Manager (Manager)</div>
+        <div class="slider-subdesc" id="sliderDesc" style="color: var(--text-muted, #9ca3af); font-size: 14px; text-align: center; max-width: 650px; line-height: 1.5;">
+            Clear management of all Python environments in one place, one-click activation, and instant inspection of installed packages.
+        </div>
+        <div class="slider-dots" id="sliderDots" style="margin-top: 5px;">
+            <button class="slider-dot active" data-index="0" aria-label="Slide 1"></button>
+            <button class="slider-dot" data-index="1" aria-label="Slide 2"></button>
+            <button class="slider-dot" data-index="2" aria-label="Slide 3"></button>
+            <button class="slider-dot" data-index="3" aria-label="Slide 4"></button>
+        </div>
     </div>
 </section>
 
@@ -28,92 +78,182 @@
             <div style="display: inline-block; background: rgba(56, 189, 248, 0.15); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.4); padding: 3px 10px; border-radius: 12px; font-size: 12px; font-weight: bold; margin-bottom: 8px;">
                 🚀 ROADMAP & NEW LAYERS
             </div>
-            <h3 style="margin-top: 0; color: #ffffff; font-size: 22px;">Next-Gen VenvHub Pro Coming Soon (v2.6.x)</h3>
-            <p style="margin-bottom: 0; color: #cbd5e1; font-size: 15px;">Preview the updated manager interface with its new context menu: <strong>Dependency Tree</strong>, <strong>Security Audit</strong>, and <strong>Snapshot Management (Rollback)</strong>.</p>
+            <h3 style="margin-top: 0; color: #ffffff; font-size: 22px;">Preparing the next generation of VenvHub Pro (v2.6.x)</h3>
+            <p style="margin-bottom: 0; color: #cbd5e1; font-size: 15px;">Explore previews of the manager interface with the new context menu: <strong>Dependency Tree</strong>, <strong>Security Audit</strong>, and <strong>Snapshot Management (Rollback)</strong>.</p>
         </div>
         <div class="manual-btn-wrapper">
-            <a id="promoFeaturesBtn" href="features.html?lang=en" class="btn btn-primary" style="background-color: #007acc; font-size: 16px; padding: 12px 24px;">
+            <a id="promoFeaturesBtn" href="features.html?lang=sk" class="btn btn-primary" style="background-color: #007acc; font-size: 16px; padding: 12px 24px;">
                 Explore Features ➔
             </a>
         </div>
     </div>
 </section>
 
-<!-- SECTION: ABOUT & FEATURES (ALL 12 CARDS) -->
+<!-- SECTION: ABOUT (ALL FEATURES) -->
 <section id="o-programe">
-    <h2 class="section-title">About the Program & Features</h2>
+    <h2 class="section-title">About & Features</h2>
     
     <div class="grid-3">
         <!-- 1. Architecture -->
         <div class="content-card">
-            <h3>📁 Decoupled Architecture</h3>
-            <p>No more cluttered project trees! VenvHub Pro <strong>physically isolates your source code from virtual environments</strong>. Your repositories stay clean while all venvs are managed centrally in a dedicated <em>Venv Hub</em> folder. Deleting a venv never endangers your code.</p>
+            <h3>📁 Separated Architecture</h3>
+            <p>No more clutter in your code! VenvHub Pro <strong>physically separates your source code from virtual environments</strong>. Your projects stay clean while all Venvs are centrally managed in a dedicated <em>Venv Hub</em> folder. If you delete a Venv, your code remains safe.</p>
         </div>
 
         <!-- 2. VS Code & Meta Sync -->
         <div class="content-card">
             <h3>💻 VS Code Integration & Meta-Sync</h3>
-            <p>Launch VS Code with instant IntelliSense support. VenvHub synchronizes <code>settings.json</code> and binds the environment. Via <strong>Meta-Sync</strong>, it reads <code>local_meta.json</code> and automatically provisions tasks, debuggers, and shortcuts into your workspace.</p>
+            <p>Open VS Code and IntelliSense works immediately. VenvHub synchronizes <code>settings.json</code> and assigns the Venv. Additionally, through <strong>Meta-Sync</strong>, it reads <code>local_meta.json</code> and automatically writes predefined VS Code Tasks and keyboard shortcuts directly into the project.</p>
         </div>
 
         <!-- 3. Pip Manager -->
         <div class="content-card">
-            <h3>📦 Dual-Scan Pip & UV Autopilot</h3>
-            <p>Blazing fast package management powered by parallel outdated checks. <strong>Key Innovation:</strong> When using the <code>uv</code> engine, VenvHub runs deep dependency consistency checks and executes <strong>Auto-Fix downgrades</strong> to resolve conflicting packages automatically.</p>
+            <h3>📦 Smart Package Updater</h3>
+            <p>A fast package manager with parallel scanning for outdated libraries and support for both <code>pip</code> and <code>uv</code>. During bulk updates, it respects configured rules: automatically skipping versions locked in <code>requirements.txt</code>, local module dependencies, and editable projects (<code>pip -e</code>). Finally, it cleans up redundant packages and verifies that everything fits together without conflicts.</p>
         </div>
 
         <!-- 4. Smart Cloning -->
         <div class="content-card">
             <h3>🐑 Smart Cloning Engine</h3>
-            <p>Cloning never creates broken absolute-path copies. It executes a <strong>5-step reproduction process</strong>: inspects dependencies, creates a clean venv, reinstalls all packages including editable ones (<code>pip -e</code>), and relocates local package bootstrap files.</p>
+            <p>Cloning a Venv does not create blind copies with broken absolute paths. It performs a <strong>5-step reproducible reconstruction</strong>: detects dependencies, creates a clean Venv, reinstalls packages including editable ones (<code>pip -e</code>), and transfers bootstrap files for local packages.</p>
         </div>
 
-        <!-- 5. Portability & Protection -->
+        <!-- 5. Venv Validator & HW Protection -->
         <div class="content-card">
-            <h3>🧳 Portability Safeguards</h3>
-            <p>Differentiates between <em>System</em> and <em>Local Embed</em> runtimes. Portable drives run smoothly anywhere thanks to Auto-Healing. System-bound environments are verified against hardware signatures to prevent crashes caused by missing binary DLLs on foreign machines.</p>
+            <h3>🧳 Portability Protection (Portable)</h3>
+            <p>VenvHub accurately distinguishes between <em>System</em> and <em>Embed (Local)</em> Python. When moving an application on a USB drive to another PC: <strong>Embed environments</strong> automatically repair themselves via Auto-Healing and run anywhere. <strong>System environments</strong> are detected and blocked based on Hardware ID signatures, protecting your projects from destructive crashes caused by missing C-libraries on another PC.</p>
         </div>
 
         <!-- 6. Process Registry -->
         <div class="content-card">
-            <h3>⚡ Execution Engine & Kill Tree</h3>
-            <p>Launches scripts through temporary <code>.bat</code> wrappers to eliminate whitespace path errors. The internal <strong>Process Registry</strong> tracks all child PIDs and guarantees a clean, recursive <em>Kill Tree</em> termination upon shutdown.</p>
+            <h3>⚡ Temporary Execution Engine & Kill Tree</h3>
+            <p>Running scripts via temporary <code>.bat</code> files prevents errors in paths containing spaces. The internal <strong>Process Registry</strong> tracks all PIDs including subprocesses and performs a clean <em>Kill Tree</em> of the entire process family upon stopping.</p>
         </div>
 
         <!-- 7. Container & Watchdog -->
         <div class="content-card">
             <h3>🔄 Venv Orchestrator & Watchdog</h3>
-            <p>Group multi-tier services (Frontend, Backend, DB) into Containers. VenvHub boots them in sequence using <strong>timers and signal hooks</strong>. The Watchdog monitors live PIDs and provides <strong>automatic respawn</strong> (up to 3 times) on unhandled crashes.</p>
+            <p>Group Venvs (Frontend, Backend, DB) into Containers. VenvHub launches them in an exact order using <strong>timers and a signal "Hook"</strong> to guarantee startup. Watchdog monitors process PIDs and in case of a crash <strong>intelligently restarts (Respawns)</strong> them up to 3 times.</p>
         </div>
 
         <!-- 8. PyInstaller -->
         <div class="content-card">
             <h3>🛠 PyInstaller & Auto-Injector</h3>
-            <p>Visual <code>.exe</code> builder. Bundles the standalone <code>uv.exe</code> installer and outputs complete metadata manifests. With the <strong>Auto-Injector</strong>, linked editable packages and external static assets are automatically detected and bundled into the build.</p>
+            <p>Visual creation of <code>.exe</code> files. Not only does it bundle the <code>uv.exe</code> installer and generate a "Birth Certificate" (JSON metadata) with the Python version, but thanks to <strong>Auto-Injector</strong>, it also reads linked local packages and dynamically injects their source code and assets into the build.</p>
         </div>
 
         <!-- 9. Local Python -->
         <div class="content-card">
             <h3>🐍 Local Embeddable Runtimes</h3>
-            <p>Download portable Python ZIP archives without requiring Windows installer privileges or altering PATH. VenvHub automatically bootstraps pip and unlocks <code>site-packages</code> within the <code>._pth</code> configuration to make them fully functional runtimes.</p>
+            <p>Download "Local" Python versions from ZIP archives without needing to install them into Windows (no changes to Registry or PATH). VenvHub <strong>automatically "hacks" and patches them</strong> (installs Pip, unlocks <code>site-packages</code> in the <code>._pth</code> file) so they behave like full-fledged installations.</p>
         </div>
 
-        <!-- 10. Isolated Profiles -->
+        <!-- 10. Isolated VS Code Profiles -->
         <div class="content-card">
             <h3>🛡️ Isolated VS Code Profiles (Sandbox)</h3>
-            <p>Extension clutter? Launch sandboxed VS Code instances via <code>--user-data-dir</code>. Each profile maintains isolated extensions and keybindings. The integrated cloner can migrate your system configuration into a portable folder with one click.</p>
+            <p>Cluttered extensions? VenvHub lets you create fully isolated user profiles for VS Code (via <code>--user-data-dir</code>). Each profile has its own separate settings and plugins. The built-in synchronizer can even safely clone your system environment directly into a portable folder with one click.</p>
         </div>
 
         <!-- 11. UI/UX & AI Modding -->
         <div class="content-card">
             <h3>🎨 Dual-Theme & AI Modding</h3>
-            <p>Responsive PyQt6/PySide6 user interface operating fully asynchronously during background package tasks. Features prebuilt and custom QSS themes. Export styles to AI for color restyling and import them back instantly.</p>
+            <p>Modern UI built on a robust bridge for PyQt6/PySide6 that runs completely asynchronously (never interrupts during installations). Includes a system of built-in and custom QSS skins. Have AI recolor a skin and import it back into the application with one click!</p>
         </div>
 
-        <!-- 12. Birth Certificates -->
+        <!-- 12. Application Birth Certificates -->
         <div class="content-card">
-            <h3>📜 Runtime Manifests</h3>
-            <p>Every environment maintains an immutable JSON manifest tracking exact interpreter revisions, origin paths, and package freezes. When compiling binaries, this specification is bundled permanently into the binary distribution.</p>
+            <h3>📜 "Birth Certificate" Generator</h3>
+            <p>Every virtual environment automatically generates and maintains its own <em>Birth Certificate</em> (JSON). It documents the Python version, source paths, and the exact list of installed packages in real time. When compiling to <code>.exe</code>, this certificate is permanently bundled with the application, so you always know what "DNA" it was built from.</p>
+        </div>
+
+        <!-- 13. Package Protection and Tracking -->
+        <div class="content-card">
+            <h3>🧠 Smart Dependency Management</h3>
+            <p>VenvHub remembers exactly why each package is installed – whether you added it manually, or it comes from <code>requirements.txt</code>, a local module, or an editable project. It prevents accidental deletion of a library needed by something else, warns when a version differs from <code>requirements.txt</code>, and <strong>automatically cleans up unnecessary leftovers</strong>. It also tracks packages installed outside PyPI (e.g., from GitHub).</p>
+        </div>
+
+        <!-- 14. Dependency Tree & TOML Export -->
+        <div class="content-card">
+            <h3>🌳 Dependency Tree & TOML Export</h3>
+            <p>It is not just a plain list. The window breaks down the environment by <strong>why each package is there</strong> – filters with counts (<em>all, <code>requirements.txt</code>, manually added, <code>pip -e</code>, local modules, system, unused orphans</em>), search, and a single-package view. For every item, you see <strong>what keeps it alive and what needs it</strong>, its origin (PyPI / Git / URL), attached extras, license, description, and even <strong>cycle detection</strong>. Using checkboxes, you can then export selected packages to <code>pyproject.toml</code> – with exact versions, separated Linker dependencies, and a state backup for faithful restoration on another computer.</p>
+        </div>
+
+        <!-- 15. Security Audit -->
+        <div class="content-card">
+            <h3>🛡️ Package Security Audit</h3>
+            <p>Checks installed libraries against known security vulnerabilities – both <strong>online</strong> (OSV.dev) and <strong>offline</strong> from a local database. Risk warnings appear directly in the package manager as well as in a detailed overview sorted by severity. If a fix exists, you can update the problematic package to a safe version <strong>with one click</strong>. It also allows connecting additional security tools with secure key storage.</p>
+        </div>
+
+        <!-- 16. Snapshots and Rollback -->
+        <div class="content-card">
+            <h3>📸 Snapshots & Rollback</h3>
+            <p>Save a restore point of the entire environment before making major changes. Before restoring, VenvHub first checks whether all required folders are available and clearly shows you the differences – what will be added, what will change version, and what will be removed. If anything goes wrong during the restore, it <strong>automatically rolls the environment back to its original working state</strong>. You can also restore an environment directly from a <code>pyproject.toml</code> file.</p>
+        </div>
+
+        <!-- 17. PDF Audit Export -->
+        <div class="content-card">
+            <h3>📄 PDF Audit Export</h3>
+            <p>Generate a clear and professional <strong>PDF report</strong> of the entire environment ready for sharing or archiving. It includes Python details, disk size, security check results, license overview, library origins, and information about your local modules and <code>pip -e</code> projects. You can choose from multiple visual styles (<em>standard, compact, security, dark</em>).</p>
+        </div>
+
+        <!-- 18. Local Linker -->
+        <div class="content-card">
+            <h3>🔗 Local Linker – Code Sharing</h3>
+            <p>Share your own code between projects <strong>without copying files</strong> – a change in the shared folder immediately takes effect everywhere. If you follow the proper path structure when linking, once development is finished you simply copy the code into the project and imports remain identical (you just add its external libraries to <code>requirements.txt</code>, since unused packages are automatically cleaned up upon unlinking). At the same time, it guards dependencies, repairs paths on USB, and bundles the code into <code>.exe</code>.</p>
+        </div>
+
+        <!-- 19. Cursor AI Support -->
+        <div class="content-card">
+            <h3>🤖 Cursor AI Support</h3>
+            <p>Alongside VS Code, you can also take full advantage of <strong>Cursor AI</strong>. VenvHub automatically keeps project settings, tasks, and keyboard shortcuts synchronized for both editors, and supports separate user profiles and portable versions of both editors. It automatically detects which editors are available on your computer and lets you easily switch between them in settings.</p>
+        </div>
+
+        <!-- 20. Windows and Linux Support -->
+        <div class="content-card">
+            <h3>🐧 Windows & Linux Support</h3>
+            <p>The application runs natively on both <strong>Windows and Linux</strong>. On Linux, it stores settings in the proper system locations, can automatically open your favorite terminals, and remembers window positions even in multi-monitor setups. Windows-specific features are automatically hidden on Linux so the interface remains clean and uncluttered.</p>
+        </div>
+
+        <!-- 21. Advanced Settings for UV -->
+        <div class="content-card">
+            <h3>⚡ Advanced Settings for UV</h3>
+            <p>When you select the fast <code>uv</code> installer, an additional panel automatically appears in settings. You can choose a custom cache folder, enable <strong>offline mode</strong> without an internet connection, or set a custom path to the executable. In portable USB mode, paths are automatically protected; if issues occur, everything resets to a safe default state, and on Linux access permissions are automatically guarded.</p>
+        </div>
+
+        <!-- 22. Crash Reporter -->
+        <div class="content-card">
+            <h3>🚨 Crash Reporter</h3>
+            <p>If the application ever crashes unexpectedly (including deeper system errors), a separate watchdog process catches it and writes a readable record to the logs folder. When an issue occurs, a clear notification appears with a one-click option to open the logs folder. Older logs (over <strong>30 days</strong>) are deleted automatically so they do not take up disk space.</p>
+        </div>
+
+        <!-- 23. Live Language Switching -->
+        <div class="content-card">
+            <h3>🌐 Live Language Switching (SK, EN, RU)</h3>
+            <p>VenvHub Pro speaks <strong>Slovak, English, and Russian</strong>. On first launch, it automatically selects your system language (otherwise English). You can switch the language anytime directly in settings and all open windows translate immediately <strong>without needing to restart the application</strong>.</p>
+        </div>
+
+        <!-- 24. Duplicate Protection & Updates -->
+        <div class="content-card">
+            <h3>🔒 No Duplicate Windows & Updates</h3>
+            <p>If you accidentally click the program icon a second time, VenvHub will not open another copy – it simply brings the already running window to the foreground. At the same time, it discreetly checks GitHub in the background for newer releases and, if an update is available, displays a download button right in the window bar.</p>
+        </div>
+
+        <!-- 25. Editable Projects (pip -e) -->
+        <div class="content-card">
+            <h3>✏️ Editable Projects (<code>pip -e</code>)</h3>
+            <p>For projects connected in <code>pip -e</code> mode, VenvHub provides a dedicated window for tracking their dependencies with portable relative paths.</p>
+        </div>
+
+        <!-- 26. Python Stacks (49 ready-made presets) -->
+        <div class="content-card">
+            <h3>📦 Python Stacks (49 Ready-Made Presets)</h3>
+            <p>Unlike classic templates or <code>requirements.txt</code>, your project file stays clean. Choose from <strong>49 ready-made stacks</strong> (AI/ML, Data, Web, Vision, Science, Cloud, Bots, Apps) – VenvHub installs only what is missing, protects them from accidental deletion or overwriting, and lets you combine them. When unchecked, it removes only packages not needed by anything else.</p>
+        </div>
+
+        <!-- 27. IDE Stacks (13 editor packs) -->
+        <div class="content-card">
+            <h3>💻 IDE Stacks (13 Editor Packs)</h3>
+            <p>Set up both <strong>VS Code and Cursor AI</strong> with one click using <strong>13 ready-made packs</strong> (icons, Ruff, Black, Jupyter, Docker, Git, SQL, REST, and more). Extensions are installed into the profile only once and are <strong>intentionally not deleted when unchecked</strong> so other projects are not broken. Settings, tasks, and shortcuts are synchronized to both <code>.vscode</code> and <code>.cursor</code> at once, and upon detaching, only what the pack itself added is removed – your custom edits remain untouched.</p>
         </div>
     </div>
 </section>
@@ -123,7 +263,7 @@
     <div class="content-card manual-banner-card" style="background: linear-gradient(135deg, #1e293b, #0f172a); color: #fff; border-left: 5px solid #007acc; padding: 25px 30px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 20px; border-radius: 8px;">
         <div style="max-width: 650px;">
             <h3 style="margin-top: 0; color: #38bdf8; font-size: 22px;">📖 Complete Documentation & User Manual</h3>
-            <p style="margin-bottom: 0; color: #cbd5e1; font-size: 15px;">Need detailed guidance on installation, venv cloning, container orchestration, or standalone .exe compilation? Check our online manual.</p>
+            <p style="margin-bottom: 0; color: #cbd5e1; font-size: 15px;">Need a detailed guide on installation, cloning Venvs, container orchestration, or building .exe installers? Browse our clear online manual.</p>
         </div>
         <div class="manual-btn-wrapper">
             <a href="manual/index-manual.html" class="btn btn-primary" style="background-color: #007acc; font-size: 16px; padding: 12px 24px;">
@@ -133,29 +273,17 @@
     </div>
 </section>
 
-<!-- SECTION: COMMUNITY & SOCIAL -->
+<!-- SECTION: COMMUNITY & SOCIAL MEDIA -->
 <section id="komunita">
-    <h2 class="section-title">Community & Social Links</h2>
-    <p style="color: #666; margin-bottom: 25px;">Follow development updates, join discussions, or watch tutorial videos and feature walkthroughs.</p>
+    <h2 class="section-title">Community & Social Media</h2>
+    <p style="color: #666; margin-bottom: 25px;">Follow the project's development, join discussions, or watch video tutorials and previews of new features.</p>
     
     <div class="grid-3" style="grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));">
-
-        <!-- Reddit Card -->
-        <div class="content-card" style="border-top: 4px solid #FF4500;">
-            <h3 style="color: #FF4500;">👾 Reddit Profile</h3>
-            <p>Official developer Reddit account for discussions, Q&A, feedback, and announcements regarding VenvHub Pro.</p>
-            <div style="font-size: 13px; color: #888; margin: 15px 0 10px 0;">
-                <strong>User:</strong> u/Schnidi01
-            </div>
-            <div>
-                <a href="https://www.reddit.com/user/Schnidi01/" target="_blank" rel="noopener noreferrer" class="btn" style="background-color: #FF4500; color: white; width: 100%; text-align: center;">Visit u/Schnidi01</a>
-            </div>
-        </div>
 
         <!-- YouTube Card -->
         <div class="content-card" style="border-top: 4px solid #FF0000;">
             <h3 style="color: #FF0000;">📺 YouTube Channel</h3>
-            <p>Video guides, container orchestration demonstrations, release highlights, and step-by-step setup tutorials.</p>
+            <p>Video tutorials, practical demonstrations of running containers, release highlight videos, and a complete walkthrough of environment setup.</p>
             <div style="font-size: 13px; color: #888; margin: 15px 0 10px 0;">
                 <strong>Channel:</strong> @Schnidi-dev
             </div>

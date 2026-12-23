@@ -25,7 +25,11 @@ async function loadMenuTranslations(lang) {
         if (menuTranslations && menuTranslations[lang]) {
             document.querySelectorAll('[data-i18n]').forEach(el => {
                 const key = el.getAttribute('data-i18n');
-                if (menuTranslations[lang][key]) el.textContent = menuTranslations[lang][key];
+                if (menuTranslations[lang][key]) {
+                    // DYNAMICKÁ PÄTIČKA: Automaticky doplní aktuálny rok (napr. 2025)
+                    const currentYear = new Date().getFullYear();
+                    el.textContent = menuTranslations[lang][key].replace('{year}', currentYear);
+                }
             });
         }
     } catch (e) {
@@ -66,6 +70,9 @@ window.loadLanguage = async function(lang, pushToHistory = true) {
 
         if (label) {
             label.textContent = lang === 'sk' ? 'Slovenčina' : 'English';
+        }
+        if (typeof fetchLatestGitHubRelease === 'function') {
+            fetchLatestGitHubRelease();
         }
     } catch (err) {
         container.innerHTML = `<div style="color: red; padding: 20px;">Chyba načítania obsahu: ${err.message}</div>`;

@@ -1,77 +1,93 @@
 <!DOCTYPE html>
-<html lang="sk">
+<html lang="sk" data-theme="dark">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VenvHub Pro - Python Virtual Environment Manager</title>
+    <link rel="icon" type="image/x-icon" href="favicon.ico">
 
-    <!-- ZÁKLADNÝ TITULOK (prepíše sa dynamicky cez seo_title.js) -->
-    <title>VenvHub Pro</title>
-    <meta name="description" content="VenvHub Pro">
-    <meta name="author" content="Ing. Viliam Schneider">
-    <meta name="robots" content="index, follow">
-
-    <!-- MULTIJAZYČNOSŤ PRE GOOGLE -->
+    <!-- Jazykové alternatívy pre vyhľadávače (SEO) -->
+    <link rel="alternate" hreflang="x-default" href="index.html?lang=sk">
     <link rel="alternate" hreflang="sk" href="index.html?lang=sk">
     <link rel="alternate" hreflang="en" href="index.html?lang=en">
-    <link rel="alternate" hreflang="x-default" href="index.html?lang=en">
 
-    <!-- IKONY A FAVICON -->
-    <link rel="icon" type="image/svg+xml" href="assets/icon/icon-04.svg">
-    <link rel="icon" type="image/x-icon" href="assets/icon/app.ico">
+    <!-- 1. Skript pre prepínanie tém (číta localStorage pred vykreslením) -->
+    <script src="assets/js/theme_switcher.js"></script>
 
-    <!-- HLAVNÝ ŠTÝL -->
+    <!-- 2. Dynamický farebný skin (farby, pozadia, tiene) -->
+    <link id="theme-style" rel="stylesheet" href="assets/skin/theme-dark.css">
+
+    <!-- 3. Hlavný layoutový štýl (rozloženie, mriežky, responzivita) -->
     <link rel="stylesheet" href="assets/css/style.css">
 </head>
 <body>
 
-    <!-- HORNÁ NAVIGAČNÁ LIŠTA -->
+    <!-- ====================================================================
+         HORNÁ NAVIGAČNÁ LIŠTA (HEADER)
+    ==================================================================== -->
     <header class="top-header">
         <div class="nav-container">
-            
-            <!-- Logo s dynamickou verziou z GitHubu -->
-            <a href="index.html" class="brand-logo">
-                <h1>VenvHub Pro</h1>
-                <span id="headerVersionBadge">...</span>
+            <!-- Logo a odznak verzie -->
+            <a href="index.html" class="brand-logo" id="homeLogoLink">
+                <h1>VenvHub PRO <span id="headerVersionBadge"></span></h1>
             </a>
 
-            <!-- Hlavné Menu (data-i18n sa prekladá z preklady_menu.json) -->
-            <nav aria-label="Hlavná navigácia">
-                <ul class="nav-menu">
-                    <li><a href="#hero" class="active" data-i18n="nav_home">Domov</a></li>
-                    <li><a href="features.html" id="navFeaturesLink" data-i18n="nav_features">Funkcie</a></li>
-                    <li><a href="#about" data-i18n="nav_about">O projekte</a></li>
-                    <li><a href="manual/index-manual.html" data-i18n="nav_manual">Manuál</a></li>
-                    <li><a href="#community" data-i18n="nav_community">Komunita</a></li>
-                </ul>
-            </nav>
+            <!-- Hlavné menu (na PC v strede, na mobile sa rozbalí pod lištou) -->
+            <ul class="nav-menu">
+                <li><a href="index.html" class="active" id="navHomeLink" data-i18n="nav_home">Domov</a></li>
+                <li><a href="features.html" id="navFeaturesLink" data-i18n="nav_features">Funkcie</a></li>
+                <li><a href="manual/index-manual.html" id="navManualLink" data-i18n="nav_manual">Manuál</a></li>
+            </ul>
 
-            <!-- Tlačidlo pre mobilné Hamburger menu -->
-            <button class="menu-toggle" id="menuToggle" aria-label="Menu">☰</button>
+            <!-- Pravá časť navigácie: prepínače témy/jazyka + hamburger -->
+            <div class="nav-actions">
+                <!-- Skupina prepínačov (na PC vedľa seba, na mobile pod sebou) -->
+                <div class="nav-switchers-group">
+                    <!-- 1. Prepínač farebného motívu (Tmavá / Svetlá) -->
+                    <div class="theme-switcher">
+                        <select id="themeSelect" aria-label="Výber farebnej témy">
+                            <option value="dark" data-i18n="theme_dark">🌙 Tmavá</option>
+                            <option value="light" data-i18n="theme_light">☀️ Svetlá</option>
+                        </select>
+                    </div>
 
-            <!-- Prepínač Jazykov (čisté linky pre Google, obsluhované cez JS) -->
-            <div class="lang-switcher">
-                <button class="lang-btn" id="langBtn" aria-label="Zvoliť jazyk">
-                    🌐 <span id="currentLangLabel">Slovenčina</span> ▾
-                </button>
-                <div class="lang-dropdown" id="langDropdown">
-                    <a href="index.html?lang=sk" data-lang="sk">🇸🇰 Slovenčina</a>
-                    <a href="index.html?lang=en" data-lang="en">🇬🇧 English</a>
+                    <!-- 2. Prepínač jazyka (SK / EN) -->
+                    <div class="lang-switcher">
+                        <button class="lang-btn" id="langBtn" type="button" aria-label="Výber jazyka">
+                            <span id="currentLangLabel">Slovenčina</span> ▾
+                        </button>
+                        <div class="lang-dropdown" id="langDropdown">
+                            <a href="#" data-lang="sk">Slovenčina</a>
+                            <a href="#" data-lang="en">English</a>
+                        </div>
+                    </div>
                 </div>
-            </div>
 
+                <!-- 3. Mobilná hamburger ikona ☰ (na PC skrytá) -->
+                <button class="menu-toggle" id="menuToggle" type="button" aria-label="Otvoriť menu">☰</button>
+            </div>
         </div>
     </header>
 
-    <!-- KONTAJNER PRE DYNAMICKÝ OBSAH -->
+    <!-- ====================================================================
+         DYNAMICKÝ OBSAH STRÁNKY
+         Obsah sa automaticky načítava cez JS zo súborov sk/index_text.html
+         alebo en/index_text.html podľa zvoleného jazyka.
+    ==================================================================== -->
     <main class="main-wrapper" id="content-container">
+        <!-- Sem sa vloží text úvodu, promo banner a karty -->
     </main>
 
-    <!-- PÄTKA -->
+    <!-- ====================================================================
+         PÄTIČKA STRÁNKY (FOOTER)
+    ==================================================================== -->
     <footer class="footer">
-        Author: Ing. Viliam Schneider
+        <p data-i18n="footer_copyright">&copy; 2025 Ing. Viliam Schneider. Všetky práva vyhradené.</p>
     </footer>
 
-    <!-- SKRIPTY (Presné poradie: 1. SEO -> 2. GitHub Release -> 3. Menu & Jazyky) -->
+    <!-- ====================================================================
+         SKRIPTY STRÁNKY
+    ==================================================================== -->
     <script src="assets/js/seo/seo_title.js"></script>
     <script src="assets/js/git_exe_release.js"></script>
     <script src="assets/js/horne_menu.js"></script>

@@ -1,50 +1,84 @@
 <!DOCTYPE html>
-<html lang="sk">
+<html lang="sk" data-theme="dark">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>VenvHub Pro - Funkcie a Roadmapa</title>
+    <title>Funkcie - VenvHub Pro</title>
     <link rel="icon" type="image/x-icon" href="favicon.ico">
-    <link rel="stylesheet" href="assets/css/style-tmavy.css">
+
+    <!-- SEO & Jazykové alternatívy -->
+    <link rel="alternate" hreflang="x-default" href="features.html?lang=sk">
+    <link rel="alternate" hreflang="sk" href="features.html?lang=sk">
+    <link rel="alternate" hreflang="en" href="features.html?lang=en">
+
+    <!-- 1. Manažér tém (musí byť v head) -->
+    <script src="assets/js/theme_switcher.js"></script>
+
+    <!-- 2. Farebný skin -->
+    <link id="theme-style" rel="stylesheet" href="assets/skin/theme-dark.css">
+
+    <!-- 3. Štrukturálny layout -->
     <link rel="stylesheet" href="assets/css/style.css">
 </head>
 <body>
 
-    <!-- HORNA NAVIGAČNÁ LIŠTA -->
+    <!-- Horná navigačná lišta -->
     <header class="top-header">
         <div class="nav-container">
+            <!-- Čisté textové logo s verziou -->
             <a href="index.html" class="brand-logo" id="homeLogoLink">
-                <img src="assets/icon/app.ico" alt="Logo" width="30" height="30">
-                <h1>VenvHub <span>Pro</span></h1>
+                <h1>VenvHub PRO <span id="headerVersionBadge"></span></h1>
             </a>
-            
-            <button class="menu-toggle" id="menuToggle" aria-label="Menu">☰</button>
 
+            <!-- Hlavné navigačné menu -->
             <ul class="nav-menu">
                 <li><a href="index.html" id="navHomeLink" data-i18n="nav_home">Domov</a></li>
-                <li><a href="features.html" class="active" data-i18n="nav_features">Funkcie</a></li>
+                <li><a href="features.html" class="active" id="navFeaturesLink" data-i18n="nav_features">Funkcie</a></li>
                 <li><a href="manual/index-manual.html" id="navManualLink" data-i18n="nav_manual">Manuál</a></li>
             </ul>
 
-            <div class="lang-switcher">
-                <button class="lang-btn" id="langBtn">🌐 <span id="currentLangLabel">Slovenčina</span></button>
-                <div class="lang-dropdown" id="langDropdown">
-                    <a href="#" data-lang="sk">Slovenčina</a>
-                    <a href="#" data-lang="en">English</a>
+            <!-- Akcie v navigácii -->
+            <div class="nav-actions">
+                <!-- Skupina prepínačov (na PC vedľa seba, na mobile pod sebou) -->
+                <div class="nav-switchers-group">
+                    <!-- 1. Prepínač farebnej témy -->
+                    <div class="theme-switcher">
+                        <select id="themeSelect" aria-label="Výber farebnej témy">
+                            <option value="dark" data-i18n="theme_dark">🌙 Tmavá</option>
+                            <option value="light" data-i18n="theme_light">☀️ Svetlá</option>
+                        </select>
+                    </div>
+
+                    <!-- 2. Prepínač jazykov -->
+                    <div class="lang-switcher">
+                        <button class="lang-btn" id="langBtn" type="button" aria-label="Výber jazyka">
+                            <span id="currentLangLabel">Slovenčina</span> ▾
+                        </button>
+                        <div class="lang-dropdown" id="langDropdown">
+                            <a href="#" data-lang="sk">Slovenčina</a>
+                            <a href="#" data-lang="en">English</a>
+                        </div>
+                    </div>
                 </div>
+
+                <!-- 3. Mobilný hamburger ☰ -->
+                <button class="menu-toggle" id="menuToggle" type="button" aria-label="Otvoriť menu">☰</button>
             </div>
         </div>
     </header>
 
-    <!-- DYNAMICKÝ OBSAH -->
+    <!-- Dynamický kontajner pre funkcie -->
     <main class="main-wrapper" id="features-container">
-        <!-- Obsah sa načíta zo sk/features_text.html alebo en/features_text.html -->
+        <!-- Obsah (sk/features_text.html alebo en/features_text.html) sa načíta sem -->
     </main>
 
+    <!-- Pätička stránky -->
     <footer class="footer">
-        <p>Autor: Ing. Viliam Schneider</p>
+        <p data-i18n="footer_copyright">&copy; 2025 Ing. Viliam Schneider. Všetky práva vyhradené.</p>
     </footer>
 
+    <!-- Skripty (POZOR: git_exe_release.js tu musel byť pridaný!) -->
+    <script src="assets/js/git_exe_release.js"></script>
     <script src="assets/js/features_page.js"></script>
 </body>
 </html>

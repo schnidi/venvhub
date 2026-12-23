@@ -1,0 +1,69 @@
+/* ========================================================
+   Company: Seal and Lube, spol. s r.o.
+   File: assets/skin/theme-dark.css
+   Theme: Industrial Dark & Amber Premium
+======================================================== */
+
+:root {
+    /* Hlavné akcentové farby */
+    --primary-color: #f59e0b;
+    --primary-hover: #d97706;
+    --primary-glow: rgba(245, 158, 11, 0.25);
+    --primary-subtle: rgba(245, 158, 11, 0.1);
+    --primary-border: rgba(245, 158, 11, 0.3);
+
+    /* Pozadia */
+    --bg-body: #0a0c10;
+    --bg-body-gradient: 
+        radial-gradient(circle at 15% 15%, rgba(245, 158, 11, 0.05) 0%, transparent 40%),
+        radial-gradient(circle at 85% 85%, rgba(15, 23, 42, 0.8) 0%, transparent 50%);
+    --bg-header: rgba(18, 22, 32, 0.90);
+    --bg-card: #121620;
+    --bg-card-hover: #181d2a;
+    --bg-card-alt: #0e121a;
+    --bg-footer: #07080c;
+    --bg-input: #1a202c;
+
+    /* Typografia a text */
+    --text-main: #f3f4f6;
+    --text-muted: #9ca3af;
+    --text-heading: #ffffff;
+    --text-inverse: #000000;
+    --text-accent: #f59e0b;
+
+    /* Rámiky a oddeľovače */
+    --border-color: #232a3b;
+    --border-color-hover: #f59e0b;
+
+    /* Tiene */
+    --shadow-sm: 0 4px 12px rgba(0, 0, 0, 0.3);
+    --shadow-md: 0 10px 25px rgba(0, 0, 0, 0.4);
+    --shadow-lg: 0 20px 40px rgba(0, 0, 0, 0.5);
+
+    /* Komponenty - Hero & Bannery */
+    --hero-bg: linear-gradient(145deg, #121620 0%, #1a202c 100%);
+    --banner-bg: linear-gradient(135deg, rgba(245, 158, 11, 0.08) 0%, rgba(18, 22, 32, 0.95) 100%);
+
+    /* Odznaky (Badges) */
+    --badge-current-bg: rgba(34, 197, 94, 0.15);
+    --badge-current-text: #4ade80;
+    --badge-current-border: rgba(34, 197, 94, 0.3);
+
+    --badge-upcoming-bg: rgba(56, 189, 248, 0.15);
+    --badge-upcoming-text: #38bdf8;
+    --badge-upcoming-border: rgba(56, 189, 248, 0.3);
+
+    --badge-planned-bg: rgba(245, 158, 11, 0.15);
+    --badge-planned-text: #f59e0b;
+    --badge-planned-border: rgba(245, 158, 11, 0.3);
+
+    /* Boxy pre manuál (Tip / Alert / Code) */
+    --code-bg: #1e2536;
+    --code-color: #fb7185;
+    --tip-bg: rgba(56, 189, 248, 0.08);
+    --tip-border: #0284c7;
+    --tip-text: #7dd3fc;
+    --alert-bg: rgba(239, 68, 68, 0.08);
+    --alert-border: #ef4444;
+    --alert-text: #fca5a5;
+}

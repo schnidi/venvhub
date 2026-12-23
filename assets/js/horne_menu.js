@@ -1,8 +1,9 @@
-/* =========================================
+/* ==========================================================================
    Company: Seal and Lube, spol. s r.o.
    Author: Ing. Viliam Schneider
    File: assets/js/horne_menu.js
-========================================= */
+   Description: Správa navigácie, sessionStorage kešovanie a Showcase Karusel
+========================================================================== */
 
 let menuTranslations = null;
 
@@ -10,7 +11,7 @@ document.addEventListener('DOMContentLoaded', () => {
     initLanguageSwitcher();
     initMobileMenu();
 
-    // 1. Zistiť jazyk: z URL -> ak nie je, tak z pamäte -> ak nie je, automaticky z x-default v HTML
+    // 1. Zistiť jazyk: z URL -> pamäť prehliadača -> x-default tag
     const urlParams = new URLSearchParams(window.location.search);
     let lang = urlParams.get('lang');
 
@@ -18,12 +19,12 @@ document.addEventListener('DOMContentLoaded', () => {
         lang = localStorage.getItem('venvhub_lang') || getDefaultLanguage();
     }
 
-    // 2. Načítať jazyk a zabezpečiť správny tvar URL (?lang=sk / ?lang=en)
+    // 2. Načítať jazyk a obsah
     window.loadLanguage(lang, false);
 });
 
 /**
- * Zistí predvolený jazyk priamo z tagu <link rel="alternate" hreflang="x-default"> v hlavičke HTML
+ * Zistí predvolený jazyk z <link rel="alternate" hreflang="x-default">
  */
 function getDefaultLanguage() {
     const xDefaultLink = document.querySelector('link[hreflang="x-default"]');
@@ -33,18 +34,26 @@ function getDefaultLanguage() {
             return match[1];
         }
     }
-    return 'sk'; // Záchranný fallback, ak by tag v HTML chýbal
+    return 'sk';
 }
 
 /**
- * Načíta preklady horného menu
+ * Načíta preklady horného menu (s využitím bleskovej kešky)
  */
 async function loadMenuTranslations(lang) {
     try {
         if (!menuTranslations) {
-            const response = await fetch('assets/preklady_menu.json');
-            if (response.ok) {
-                menuTranslations = await response.json();
+            const cachedMenu = sessionStorage.getItem('venvhub_preklady_menu');
+            if (cachedMenu) {
+                menuTranslations = JSON.parse(cachedMenu);
+            } else {
+                const response = await fetch('assets/preklady_menu.json');
+                if (response.ok) {
+                    menuTranslations = await response.json();
+                    try {
+                        sessionStorage.setItem('venvhub_preklady_menu', JSON.stringify(menuTranslations));
+                    } catch (e) {}
+                }
             }
         }
 
@@ -52,7 +61,8 @@ async function loadMenuTranslations(lang) {
             document.querySelectorAll('[data-i18n]').forEach(el => {
                 const key = el.getAttribute('data-i18n');
                 if (menuTranslations[lang][key]) {
-                    el.textContent = menuTranslations[lang][key];
+                    const currentYear = new Date().getFullYear();
+                    el.textContent = menuTranslations[lang][key].replace('{year}', currentYear);
                 }
             });
         }
@@ -62,17 +72,16 @@ async function loadMenuTranslations(lang) {
 }
 
 /**
- * Hlavná funkcia pre načítanie jazyka, zmenu URL a uloženie voľby
+ * Hlavná funkcia pre načítanie obsahu s okamžitým čítaním z pamäte RAM
  */
 window.loadLanguage = async function(lang, pushToHistory = true) {
     const container = document.getElementById('content-container');
     const label = document.getElementById('currentLangLabel');
     const filePath = `${lang}/index_text.html`;
+    const cacheKey = `venvhub_html_${lang}`;
 
-    // 1. Uloženie do pamäte prehliadača
     localStorage.setItem('venvhub_lang', lang);
 
-    // 2. Prepísanie URL adresy na tvar index.html?lang=sk / index.html?lang=en
     const newUrl = `${window.location.pathname}?lang=${lang}${window.location.hash}`;
     if (pushToHistory) {
         window.history.pushState({ lang: lang }, '', newUrl);
@@ -81,65 +90,67 @@ window.loadLanguage = async function(lang, pushToHistory = true) {
     }
 
     try {
-        // 3. Preklad položiek v hornom menu
+        // 1. Preklad položiek v hornom menu a prepínači témy
         await loadMenuTranslations(lang);
 
-        // 4. Aktualizácia SEO metadát, OpenGraph a Schema.org (z assets/js/seo/seo_title.js)
+        // 2. SEO metadáta
         if (typeof updateSEOMetadata === 'function') {
             updateSEOMetadata(lang);
         }
 
-        // 5. Načítanie tela stránky (sk/index_text.html, en/index_text.html atď.)
-        const response = await fetch(filePath);
-        if (!response.ok) {
-            throw new Error(`Súbor ${filePath} neexistuje.`);
+        // 3. Načítanie tela stránky: Najprv skúsime pamäť RAM
+        let htmlContent = sessionStorage.getItem(cacheKey);
+
+        if (!htmlContent) {
+            const response = await fetch(filePath);
+            if (!response.ok) {
+                throw new Error(`Súbor ${filePath} neexistuje.`);
+            }
+            htmlContent = await response.text();
+            try {
+                sessionStorage.setItem(cacheKey, htmlContent);
+            } catch (e) {}
         }
 
-        const htmlContent = await response.text();
         if (container) {
             container.innerHTML = htmlContent;
         }
 
-        // 6. Zmena textu na tlačidle výberu jazyka
         if (label) {
             label.textContent = lang === 'sk' ? 'Slovenčina' : (lang === 'en' ? 'English' : lang.toUpperCase());
         }
 
+        // 4. Inicializácia Showcase Karuselu po vložení HTML
+        initShowcaseSlider();
+
+        // 5. Zvýrazňovanie menu pri skrolovaní
         initNavigationHighlight();
 
-        // 7. Dotiahnutie verzie z GitHubu
+        // 6. Dotiahnutie verzie z GitHubu (stale-while-revalidate)
         if (typeof fetchLatestGitHubRelease === 'function') {
             fetchLatestGitHubRelease();
         }
 
-        // 8. Aktualizácia externých preklikov podľa aktuálneho jazyka
+        // 7. Aktualizácia preklikov s aktuálnym jazykom
         const navFeatures = document.getElementById('navFeaturesLink');
-        if (navFeatures) {
-            navFeatures.href = `features.html?lang=${lang}`;
-        }
-        const navManual = document.querySelector('a[data-i18n="nav_manual"]');
-        if (navManual) {
-            navManual.href = `manual/index-manual.html?lang=${lang}`;
-        }
+        if (navFeatures) navFeatures.href = `features.html?lang=${lang}`;
 
-        // >>> PRIDANÝ RIADOK PRE TLAČIDLO V BANNERI <<<
+        const navManual = document.querySelector('a[data-i18n="nav_manual"]');
+        if (navManual) navManual.href = `manual/index-manual.html?lang=${lang}`;
+
         const promoFeaturesBtn = document.getElementById('promoFeaturesBtn');
-        if (promoFeaturesBtn) {
-            promoFeaturesBtn.href = `features.html?lang=${lang}`;
-        }
+        if (promoFeaturesBtn) promoFeaturesBtn.href = `features.html?lang=${lang}`;
 
     } catch (error) {
         console.error('Chyba načítania obsahu:', error);
         if (container) {
-            container.innerHTML = `<div style="color: red; padding: 20px;">Chyba pri načítavaní jazyka [${lang}]: ${error.message}</div>`;
+            container.innerHTML = `<div style="color: red; padding: 20px;">Chyba: ${error.message}</div>`;
         }
     }
 
-    // Zatvorenie rozbalovacieho menu jazykov
     document.getElementById('langDropdown')?.classList.remove('show');
 };
 
-// Reakcia na tlačidlá Späť / Dopredu v prehliadači
 window.addEventListener('popstate', () => {
     const urlParams = new URLSearchParams(window.location.search);
     const lang = urlParams.get('lang') || getDefaultLanguage();
@@ -147,8 +158,67 @@ window.addEventListener('popstate', () => {
 });
 
 /**
- * Obsluha rozbaľovacieho menu jazykov
+ * Inicializácia Showcase Karuselu (plynulé posúvanie screenshotov bez skákania výšky)
  */
+function initShowcaseSlider() {
+    const slider = document.getElementById('showcaseSlider');
+    if (!slider || slider.dataset.initialized) return;
+    slider.dataset.initialized = 'true';
+
+    const slides = slider.querySelectorAll('.slider-slide');
+    const dots = slider.querySelectorAll('.slider-dot');
+    const caption = document.getElementById('sliderCaption');
+    const prevBtn = document.getElementById('sliderPrevBtn');
+    const nextBtn = document.getElementById('sliderNextBtn');
+
+    if (!slides.length) return;
+
+    let currentIndex = 0;
+
+    function goToSlide(index) {
+        if (index < 0) index = slides.length - 1;
+        if (index >= slides.length) index = 0;
+        currentIndex = index;
+
+        // Prepnutie aktívneho slidu
+        slides.forEach((slide, i) => {
+            slide.classList.toggle('active', i === currentIndex);
+        });
+
+        // Prepnutie aktívnej bodky
+        dots.forEach((dot, i) => {
+            dot.classList.toggle('active', i === currentIndex);
+        });
+
+        // Aktualizácia popisu pod obrázkom
+        if (caption && slides[currentIndex]) {
+            caption.textContent = slides[currentIndex].getAttribute('data-title') || '';
+        }
+    }
+
+    if (prevBtn) prevBtn.addEventListener('click', () => goToSlide(currentIndex - 1));
+    if (nextBtn) nextBtn.addEventListener('click', () => goToSlide(currentIndex + 1));
+
+    dots.forEach((dot) => {
+        dot.addEventListener('click', (e) => {
+            const idx = parseInt(e.target.getAttribute('data-index'), 10);
+            if (!isNaN(idx)) goToSlide(idx);
+        });
+    });
+
+    // Podpora pre dotykové potiahnutie prstom na mobile (Touch Swipe)
+    let touchStartX = 0;
+    slider.addEventListener('touchstart', (e) => {
+        touchStartX = e.changedTouches[0].screenX;
+    }, { passive: true });
+
+    slider.addEventListener('touchend', (e) => {
+        const touchEndX = e.changedTouches[0].screenX;
+        if (touchStartX - touchEndX > 50) goToSlide(currentIndex + 1); // Potiahnutie doľava
+        if (touchEndX - touchStartX > 50) goToSlide(currentIndex - 1); // Potiahnutie doprava
+    }, { passive: true });
+}
+
 function initLanguageSwitcher() {
     const langBtn = document.getElementById('langBtn');
     const langDropdown = document.getElementById('langDropdown');
@@ -156,14 +226,12 @@ function initLanguageSwitcher() {
     if (!langBtn || !langDropdown || langBtn.dataset.listener) return;
     langBtn.dataset.listener = 'true';
 
-    // Otváranie / zatváranie dropdownu
     langBtn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
         langDropdown.classList.toggle('show');
     });
 
-    // Plynulé prepínanie jazyka pre používateľa (zabraňuje tvrdému reloadu)
     langDropdown.querySelectorAll('a').forEach(link => {
         link.addEventListener('click', (e) => {
             e.preventDefault();
@@ -174,7 +242,6 @@ function initLanguageSwitcher() {
         });
     });
 
-    // Zatvorenie dropdownu pri kliknutí mimo neho
     document.addEventListener('click', (e) => {
         if (!langBtn.contains(e.target) && !langDropdown.contains(e.target)) {
             langDropdown.classList.remove('show');
@@ -182,9 +249,6 @@ function initLanguageSwitcher() {
     });
 }
 
-/**
- * Mobilné hamburger menu
- */
 function initMobileMenu() {
     const menuToggle = document.getElementById('menuToggle');
     const navMenu = document.querySelector('.nav-menu');
@@ -212,9 +276,6 @@ function initMobileMenu() {
     });
 }
 
-/**
- * Zvýraznenie aktívnej sekcie pri scrollovaní
- */
 function initNavigationHighlight() {
     const navLinks = document.querySelectorAll('.nav-menu a');
     const sections = document.querySelectorAll('section');

@@ -2,15 +2,17 @@
   "sk": {
     "nav_home": "Domov",
     "nav_features": "Funkcie",
-    "nav_about": "O projekte",
     "nav_manual": "Manuál",
-    "nav_community": "Komunita"
+    "theme_dark": "🌙 Tmavá",
+    "theme_light": "☀️ Svetlá",
+    "footer_copyright": "© {year} Ing. Viliam Schneider. Všetky práva vyhradené."
   },
   "en": {
     "nav_home": "Home",
     "nav_features": "Features",
-    "nav_about": "About",
     "nav_manual": "Manual",
-    "nav_community": "Community"
+    "theme_dark": "🌙 Dark",
+    "theme_light": "☀️ Light",
+    "footer_copyright": "© {year} Ing. Viliam Schneider. All rights reserved."
   }
 }
