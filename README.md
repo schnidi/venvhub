@@ -1,5 +1,43 @@
+<div align="center">
+
+<img src="https://raw.githubusercontent.com/schnidi/venvhub/main/core/themes/program_icon/icon-04.svg" width="120" height="120" alt="VenvHub Pro Logo" />
+
 # VenvHub Pro
 **Cross-Platform Python Environment Manager & Orchestrator (Windows & Linux)**
+
+<br />
+
+<!-- Verzia, Licencia a Systém -->
+[![GitHub Release](https://img.shields.io/github/v/release/schnidi/venvhub?style=flat-square&color=blue)](https://github.com/schnidi/venvhub/releases)
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg?style=flat-square)](https://www.gnu.org/licenses/agpl-3.0)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-lightgrey?style=flat-square)](#)
+
+<br />
+
+<!-- Python Stack & GUI -->
+[![Python Versions](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13%20%7C%203.14%20%7C%203.15-3776AB?style=flat-square&logo=python&logoColor=white)](#)
+[![GUI Framework](https://img.shields.io/badge/GUI-PyQt6%20%7C%20PySide6-41CD52?style=flat-square&logo=qt&logoColor=white)](#)
+[![Package Manager](https://img.shields.io/badge/Engine-UV%20%26%20Pip-DE5DE8?style=flat-square&logo=astral&logoColor=white)](#)
+
+<br />
+
+
+<!-- Kľúčové technológie z manuálu -->
+[![IDE Integration](https://img.shields.io/badge/Integration-VS%20Code%20%26%20Cursor-007ACC?style=flat-square&logo=visualstudiocode&logoColor=white)](#)
+[![Security](https://img.shields.io/badge/Security-OSV.dev%20CVE%20Audit-critical?style=flat-square)](#)
+[![Snapshots](https://img.shields.io/badge/Snapshots-Atomic%20Rollback-8A2BE2?style=flat-square)](#)
+[![Turnkey Presets](https://img.shields.io/badge/Linker-50%2B%20Turnkey%20Presets-FF6F00?style=flat-square)](#)
+
+<br />
+
+<!-- GitHub Komunita -->
+[![GitHub Stars](https://img.shields.io/github/stars/schnidi/venvhub?style=flat-square&color=gold)](https://github.com/schnidi/venvhub/stargazers)
+[![GitHub Issues](https://img.shields.io/github/issues/schnidi/venvhub?style=flat-square&color=red)](https://github.com/schnidi/venvhub/issues)
+[![Download Latest Release](https://img.shields.io/badge/Download-Latest_Release-2ea44f?style=flat-square&logo=github)](https://github.com/schnidi/venvhub/releases/latest)
+
+</div>
+
+---
 
 ## 📝 Overview
 VenvHub Pro is a standalone Python environment manager and orchestrator for Windows and Linux. It combines APT-style `pip` and `uv` package management, atomic snapshots, CVE security scanning, PDF audits, and an interactive dependency tree with `pyproject.toml` export. Through its Local Linker, you can share custom libraries across projects without copying or apply 50+ modular Python presets and IDE toolkits that automatically manage dependencies, editor extensions, tasks, and keybindings—alongside isolated VS Code and Cursor AI profiles and `.vscode`/`.cursor` workspace sync for both system and portable installations.
