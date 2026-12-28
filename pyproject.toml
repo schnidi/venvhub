@@ -3,15 +3,15 @@ requires = ["setuptools>=61.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "VenvHub_v2.6.14"
+name = "VenvHub_v2.6.15"
 version = "0.1.0"
 description = "Exported from VenvHub Pro (Full Locked Environment)"
-requires-python = ">=3.13"
+requires-python = ">=3.15"
 dependencies = [
     "altgraph==0.17.5",
     "certifi==2026.11.20",
     "charset_normalizer==3.5.3",
-    "idna==3.21",
+    "idna==3.22",
     "pefile==2024.8.26",
     "pillow==13.0.0",
     "psutil==7.2.2",
@@ -23,11 +23,11 @@ dependencies = [
     "pyside6_pdf==6.12.1.140",
     "pyside6_webengine==6.12.1.140",
     "pywin32_ctypes==0.2.3",
-    "reportlab==5.1.3",
+    "reportlab==5.2.0",
     "requests==2.34.2",
     "shiboken6==6.12.1",
-    "urllib3==2.8.0",
-    "uv==0.13.13",
+    "urllib3==2.8.1",
+    "uv==0.14.0",
 ]
 
 # =============================================================================
@@ -36,9 +36,9 @@ dependencies = [
 
 [tool.venvhub]
 schema_version = "1.0"
-generated_at = "2026-12-09 13:11:02"
-source_venv = "VenvHub_v2.6.14_system"
-python_version = "3.13.3"
+generated_at = "2026-12-24 22:28:10"
+source_venv = "VenvHub_v2.6.15_embed"
+python_version = "3.15.2"
 
 # --- ODSEPAROVANÝ LOKÁLNY LINKER (Závislosti vývojových modulov) ---
 [tool.venvhub.linker]
@@ -75,11 +75,11 @@ requirements_cache = [
 "altgraph" = "0.17.5"
 "certifi" = "2026.11.20"
 "charset-normalizer" = "3.5.3"
-"idna" = "3.21"
+"idna" = "3.22"
 "packaging" = "26.4"
 "pefile" = "2024.8.26"
 "pillow" = "13.0.0"
-"pip" = "25.0.1"
+"pip" = "26.3.1"
 "psutil" = "7.2.2"
 "pyinstaller" = "6.22.3"
 "pyinstaller-hooks-contrib" = "2026.11"
@@ -89,10 +89,10 @@ requirements_cache = [
 "pyside6-pdf" = "6.12.1.140"
 "pyside6-webengine" = "6.12.1.140"
 "pywin32-ctypes" = "0.2.3"
-"reportlab" = "5.1.3"
+"reportlab" = "5.2.0"
 "requests" = "2.34.2"
 "setuptools" = "84.2.1"
 "shiboken6" = "6.12.1"
-"urllib3" = "2.8.0"
-"uv" = "0.13.13"
+"urllib3" = "2.8.1"
+"uv" = "0.14.0"
 "wheel" = "0.48.0"

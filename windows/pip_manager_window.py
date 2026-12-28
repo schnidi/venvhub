@@ -80,6 +80,9 @@ class PipManagerWindow(QDialog):
         self._is_closing = False
         self._sec_scan_generation = 0
 
+        self._main_action_running = False
+        self._widget_action_running = False
+
         # 1. Nastavíme okno bez rámov (Frameless)
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Dialog)
 
@@ -94,6 +97,11 @@ class PipManagerWindow(QDialog):
         # 3. Vložíme Custom Title Bar
         self.title_bar = CustomTitleBar(self)
         self.main_layout.insertWidget(0, self.title_bar)
+        self._default_close_tooltip = (
+            self.title_bar.btn_close.toolTip()
+            if hasattr(self.title_bar, "btn_close")
+            else ""
+        )
 
         # 4. Vložíme 1px okraj, inak obsah okna prekryje QSS rámček
         self.main_layout.setContentsMargins(1, 1, 1, 1)
@@ -133,6 +141,67 @@ class PipManagerWindow(QDialog):
 
         self.package_actions_widget = PipPackageWidget(self, self.venv_path)
         self.actions_layout.addWidget(self.package_actions_widget)
+        self._bind_package_widget_lock()
+
+    def _bind_package_widget_lock(self):
+        """Sleduje štart a koniec operácií v PipPackageWidget bez úpravy jeho súboru."""
+        widget = self.package_actions_widget
+        orig_set_buttons_enabled = widget.set_buttons_enabled
+        orig_on_op_finished = widget._on_operation_finished
+
+        def _guarded_set_buttons_enabled(enabled: bool):
+            orig_set_buttons_enabled(enabled)
+            # PipPackageWidget volá set_buttons_enabled(False) s neprázdnym package_data
+            # len pri spustení on_update / on_uninstall (po Yes) / on_install_specific.
+            if (
+                not enabled
+                and widget.package_data is not None
+                and not self._is_closing
+                and not self._main_action_running
+            ):
+                self._widget_action_running = True
+                self._update_action_lock_ui()
+
+        def _guarded_on_op_finished(status):
+            try:
+                if not self._is_closing:
+                    orig_on_op_finished(status)
+            finally:
+                self._widget_action_running = False
+                if not self._is_closing:
+                    self._update_action_lock_ui()
+
+        widget.set_buttons_enabled = _guarded_set_buttons_enabled
+        widget._on_operation_finished = _guarded_on_op_finished
+
+    def is_package_action_running(self) -> bool:
+        """True, ak beží akákoľvek akcia s balíčkami (okrem OSV scanu)."""
+        return self._main_action_running or self._widget_action_running or self._pending_refresh
+
+    def _update_action_lock_ui(self):
+        """Zamkne/odomkne krížik, hlavné tlačidlá a panel akcií vybraného balíčka."""
+        if self._is_closing:
+            return
+
+        locked = self.is_package_action_running()
+        self.set_buttons_enabled(not locked)
+
+        if hasattr(self, "title_bar") and self.title_bar is not None:
+            btn_close = getattr(self.title_bar, "btn_close", None)
+            if btn_close is not None:
+                btn_close.setEnabled(not locked)
+                if locked:
+                    btn_close.setToolTip(
+                        CoreBridge.translate(
+                            "tip_close_blocked_pkg_action",
+                            "Prebieha operácia s balíčkami, počkajte na dokončenie..."
+                        )
+                    )
+                else:
+                    btn_close.setToolTip(self._default_close_tooltip)
+
+        if hasattr(self, "package_actions_widget") and self.package_actions_widget is not None:
+            self.package_actions_widget.setEnabled(not locked)
 
     def retranslate_ui(self):
         """Preloží hlavné okno a dynamicky prispôsobí šírky stĺpcov dĺžke jazyka."""
@@ -169,6 +238,7 @@ class PipManagerWindow(QDialog):
                 self.table_packages.setHorizontalHeaderItem(i, QTableWidgetItem(text))
 
         self._auto_adjust_columns()
+        self._update_action_lock_ui()
 
     def _auto_adjust_columns(self):
         """Dynamicky dopočíta šírky stĺpcov podľa dĺžky prekladu s ochranným okrajom."""
@@ -209,10 +279,6 @@ class PipManagerWindow(QDialog):
         cls._disconnect_all_signals(thread, ("finished",))
 
         if not thread.isRunning():
-            try:
-                thread.wait()
-            except RuntimeError:
-                pass
             if hasattr(thread, "_worker"):
                 thread._worker = None
             return
@@ -230,11 +296,8 @@ class PipManagerWindow(QDialog):
         thread, worker = entry
         try:
             if thread.isRunning():
-                thread.wait(100)
-                if thread.isRunning():
-                    return
-            else:
-                thread.wait()
+                QTimer.singleShot(25, lambda: cls._cleanup_retired_entry(entry, signal_names))
+                return
         except RuntimeError:
             pass
 
@@ -285,10 +348,15 @@ class PipManagerWindow(QDialog):
         self.safe_stop_thread()
 
     def closeEvent(self, event):
+        if self.is_package_action_running():
+            event.ignore()
+            return
         self._cleanup_before_close()
         super().closeEvent(event)
 
     def reject(self):
+        if self.is_package_action_running():
+            return
         self._cleanup_before_close()
         super().reject()
 
@@ -315,7 +383,8 @@ class PipManagerWindow(QDialog):
         self.table_packages.setSpan(0, 0, 1, self.table_packages.columnCount())
 
         self.log_output.append("\n--- " + msg_loading + " ---")
-        self.set_buttons_enabled(False)
+        self._main_action_running = True
+        self._update_action_lock_ui()
 
         manager_type = self._get_manager_type()
 
@@ -332,7 +401,23 @@ class PipManagerWindow(QDialog):
             Qt.ConnectionType.QueuedConnection,
         )
 
-        thread.start()
+        try:
+            thread.start()
+        except Exception as e:
+            self._handle_thread_start_failure(thread, worker, e)
+
+    def _handle_thread_start_failure(self, thread: _PipWindowThread, worker, err: Exception):
+        self._disconnect_all_signals(worker, ("finished", "error", "output_line", "log_msg", "finished_signal"))
+        self._disconnect_all_signals(thread, ("finished",))
+        thread._worker = None
+        if self.thread is thread:
+            self.thread = None
+        if self.worker is worker:
+            self.worker = None
+        self._main_action_running = False
+        self._pending_refresh = False
+        self._update_action_lock_ui()
+        self.log_output.append(f"CHYBA: {err}")
 
     @pyqtSlot(list)
     def handle_load_finished(self, packages):
@@ -378,7 +463,6 @@ class PipManagerWindow(QDialog):
 
         msg_success = CoreBridge.translate("msg_loaded_count", "Úspešne načítaných {0} balíčkov.").format(len(packages))
         self.log_output.append(msg_success)
-        self.set_buttons_enabled(True)
 
         self._start_security_audit(pkg_tuples_for_audit)
 
@@ -422,7 +506,8 @@ class PipManagerWindow(QDialog):
     def _cleanup_security_worker(self, worker: SecurityScanWorker):
         try:
             if worker.isRunning():
-                worker.wait()
+                QTimer.singleShot(25, lambda: self._cleanup_security_worker(worker))
+                return
         except RuntimeError:
             pass
         self._disconnect_all_signals(worker, ("progress_msg", "finished_signal", "finished"))
@@ -500,7 +585,6 @@ class PipManagerWindow(QDialog):
         self.log_output.append(f"CHYBA: {error_message}")
         title = CoreBridge.translate("title_error_loading", "Chyba pri načítavaní")
         CustomMessageBox.critical(self, title, error_message)
-        self.set_buttons_enabled(True)
 
     def set_buttons_enabled(self, enabled: bool):
         self.btn_refresh.setEnabled(enabled)
@@ -508,7 +592,7 @@ class PipManagerWindow(QDialog):
         self.btn_freeze.setEnabled(enabled)
 
     def on_package_selected(self):
-        if self._is_closing:
+        if self._is_closing or self.is_package_action_running():
             return
         selected_items = self.table_packages.selectedItems()
         self.group_package_actions.setTitle("")
@@ -524,15 +608,16 @@ class PipManagerWindow(QDialog):
             self.package_actions_widget.set_package_data(pkg_data)
 
     def on_update_all(self):
-        if self._is_closing:
+        if self._is_closing or self.is_package_action_running():
             return
 
         self._stop_main_thread()
 
         msg_start = CoreBridge.translate("msg_start_update_all", "\n--- Inicializujem hromadnú aktualizáciu ---")
         self.log_output.append(msg_start)
-        self.set_buttons_enabled(False)
         self._pending_refresh = False
+        self._main_action_running = True
+        self._update_action_lock_ui()
 
         manager_type = self._get_manager_type()
 
@@ -550,7 +635,10 @@ class PipManagerWindow(QDialog):
             Qt.ConnectionType.QueuedConnection,
         )
 
-        thread.start()
+        try:
+            thread.start()
+        except Exception as e:
+            self._handle_thread_start_failure(thread, worker, e)
 
     @pyqtSlot(str)
     def append_log(self, text):
@@ -573,17 +661,18 @@ class PipManagerWindow(QDialog):
         else:
             msg = CoreBridge.translate("msg_update_finished_error", "Aktualizácia skončila s chybou.")
             self.log_output.append(msg)
-            self.set_buttons_enabled(True)
 
     def on_freeze(self):
-        if self._is_closing:
+        if self._is_closing or self.is_package_action_running():
             return
 
         self._stop_main_thread()
 
         msg_start = CoreBridge.translate("msg_start_freeze", "\n--- Spúšťam asynchrónny export (Freeze) ---")
         self.log_output.append(msg_start)
-        self.set_buttons_enabled(False)
+        self._main_action_running = True
+        self._update_action_lock_ui()
+
         manager_type = self._get_manager_type()
 
         worker = FreezeWorker(self.venv_path, self.project_root, manager_type)
@@ -599,12 +688,15 @@ class PipManagerWindow(QDialog):
             Qt.ConnectionType.QueuedConnection,
         )
 
-        thread.start()
+        try:
+            thread.start()
+        except Exception as e:
+            self._handle_thread_start_failure(thread, worker, e)
 
     @pyqtSlot(bool)
     def handle_freeze_finished(self, success):
-        if not self._is_closing:
-            self.set_buttons_enabled(True)
+        # Tlačidlá aj krížik sa odomknú až po reálnom skončení vlákna v cleanup_thread()
+        pass
 
     def _on_task_finished(self, thread: _PipWindowThread, worker):
         QTimer.singleShot(0, lambda: self.cleanup_thread(thread, worker))
@@ -617,7 +709,8 @@ class PipManagerWindow(QDialog):
         if thread is not None:
             try:
                 if thread.isRunning():
-                    thread.wait()
+                    QTimer.singleShot(10, lambda t=thread, w=worker: self.cleanup_thread(t, w))
+                    return
             except RuntimeError:
                 pass
             self._disconnect_all_signals(thread, ("finished",))
@@ -637,3 +730,7 @@ class PipManagerWindow(QDialog):
         if not self._is_closing and self._pending_refresh:
             self._pending_refresh = False
             self.refresh_list()
+            return
+
+        self._main_action_running = False
+        self._update_action_lock_ui()
