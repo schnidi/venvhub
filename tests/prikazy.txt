@@ -1,0 +1,20 @@
+
+V tests/test_security_worker.py máš tieto 3 možnosti (z priečinka tests/):
+
+Aktívny provider zo SecurityVault (najjednoduchšie):
+
+
+python test_security_worker.py
+
+Konkrétny provider cez parameter --provider (keď pridáš ďalšieho, napr. snyk, safety):
+
+
+python test_security_worker.py --provider osv
+
+Cez pytest (s -s, aby ti vypísalo všetko do konzoly):
+
+pytest -s test_security_worker.py
+
+
+python -m unittest tests/IDE_tests.py -v
+pytest tests/IDE_tests.py -v

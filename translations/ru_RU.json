@@ -1100,7 +1100,7 @@
     "linker_pip_extras_missing": "{0} (отсутствуют связанные extras: {1}) -> ⚡ ТРЕБУЕТСЯ ЗАВЕРШЕНИЕ",
     "linker_pip_satisfied": "{0}=={1} -> ✅ СООТВЕТСТВУЕТ",
     "linker_all_pip_ok": "Результат: Все внешние PIP-зависимости на диске полностью удовлетворены",
-    "linker_pip_needs_install": "Результат: Требуется установить {0} недостающих пакетов",
+    "linker_pip_needs_install": "Результат: Требуется установить {1} недостающих пакетов",
     "linker_installing_deps": "\n  🚀 Запуск установки недостающих пакетов ({0}): {1}",
     "linker_cmd_exec": "  🛠️ Команда: {0}",
     "linker_install_success": "  ✔ Установка внешних зависимостей успешно завершена.",
@@ -1571,6 +1571,41 @@
     "audit_pdf_dlg_progress_title": "Генерация PDF-аудита",
     "audit_pdf_dlg_progress_init": "Подготовка аудита окружения: {name}...",
     "audit_pdf_dlg_success_title": "PDF-аудит завершён",
-    "audit_pdf_msg_success_open": "{msg}\n\nХотите открыть сгенерированный PDF-файл сейчас?"
+    "audit_pdf_msg_success_open": "{msg}\n\nХотите открыть сгенерированный PDF-файл сейчас?",
+
+
+    "uv_setup_menu_title": "UV Кэш и окружение",
+    "uv_setup_menu_desc": "Управляет переменными окружения UV_CACHE_DIR и UV_OFFLINE без изменения команд uv.",
+    "uv_setup_custom_cache_enabled": "Использовать свою папку кэша UV",
+    "uv_setup_custom_cache_enabled_tip": "Задаёт UV_CACHE_DIR через переменную окружения. Автоматически отключается в переносном режиме.",
+    "uv_setup_cache_dir_path": "Папка кэша UV (UV_CACHE_DIR)",
+    "uv_setup_cache_dir_path_tip": "Папка, в которой uv хранит загруженные пакеты (wheels) и кэш сборки.",
+    "uv_setup_offline": "Офлайн-режим (только из кэша)",
+    "uv_setup_offline_tip": "Устанавливает UV_OFFLINE=1, чтобы uv ставил пакеты строго из локального кэша без доступа к сети.",
+    "uv_setup_binary_path": "Свой путь к uv (необязательно)",
+    "uv_setup_binary_path_tip": "Оставьте пустым для автоматического поиска uv в системной переменной PATH.",
+    "uv_setup_btn_reset_standard": "Сбросить UV в стандартный режим",
+    "uv_setup_btn_reset_standard_tip": "Удаляет переопределения UV_CACHE_DIR и UV_OFFLINE и возвращает стандартное поведение uv.",
+
+    "uv_setup_status_inactive_pip": "Менеджер пакетов установлен на 'pip'. Настройка окружения UV неактивна.",
+    "uv_setup_status_active_custom_cache": "Настройка UV активна. UV_CACHE_DIR указывает на '{path}'.",
+    "uv_setup_status_active_standard_cache": "Настройка UV активна в стандартном режиме кэша.",
+    "uv_setup_status_portable_guard": "Обнаружен переносной режим. Переопределение UV_CACHE_DIR отключено в целях безопасности.",
+    "uv_setup_status_fallback_no_uv": "Исполняемый файл UV недоступен или не прошёл проверку ({error}). Переключено в стандартный резервный режим.",
+    "uv_setup_status_fallback_invalid_cache": "Пользовательская папка кэша UV '{path}' недоступна ({error}). Переключено в стандартный режим кэша UV.",
+    "uv_setup_status_reset_standard": "Конфигурация окружения UV сброшена к стандартным настройкам.",
+
+    "uv_setup_err_binary_not_found": "Исполняемый файл UV не найден (проверено: '{path}').",
+    "uv_setup_err_binary_exec_failed": "Проверка UV завершилась с кодом {returncode}: {error}",
+    "uv_setup_err_cache_path_empty": "Свой кэш включён, но путь к папке кэша пуст.",
+    "uv_setup_err_cache_path_invalid": "Путь к папке кэша '{path}' неверен или недоступен: {error}",
+    "uv_setup_err_cache_not_writable": "Папка кэша '{path}' недоступна для записи: {error}",
+    "uv_setup_err_invalid_context": "Передан некорректный контекст выполнения: {error}",
+    "uv_setup_err_unexpected": "Непредвиденная ошибка настройки UV: {error}",
+
+    "uv_setup_log_evaluating": "Оценка состояния окружения UV...",
+    "uv_setup_log_health_ok": "Исполняемый файл UV проверен ({version}).",
+    "uv_setup_log_offline_enabled": "Офлайн-режим UV активен (UV_OFFLINE=1).",
+    "uv_setup_log_online_enabled": "Онлайн-режим UV активен (UV_OFFLINE отключена)."
 
 }

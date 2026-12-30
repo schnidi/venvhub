@@ -9,7 +9,7 @@ from core._path import Paths
 
 # --- PRIDANÉ IMPORTY PRE KONTROLU A HLÁŠKU ---
 from core.logic.process_registry import process_registry
-from windows.custom_message_box import CustomMessageBox
+from core.logic.sluzby.dialog_bridge import DialogBridge
 from PyQt6.QtWidgets import QMessageBox
 from core.logic.sluzby.language_bridge import LanguageBridge # PREKLADACÍ SYSTÉM
 
@@ -26,21 +26,21 @@ class RowActionHandler:
         """
         project_path = Paths.get_project_path(core.projects_root, core.active_project)
         script_to_run = core.last_script or "main.py"
-        
+
         # =====================================================================
         # --- KONTROLA: Beží už iný venv pre tento projekt? ---
         # =====================================================================
         all_venvs = core.get_venvs_for_project(core.active_project)
         running_others = []
-        
+
         for v in all_venvs:
             # Ak to nie je tento venv (ktorý práve spúšťame) a je v stave "beží"
             if v['path'] != venv_path and process_registry.is_running(v['path']):
                 running_others.append(v['name'])
-                
+
         if running_others:
             names_str = ", ".join(running_others)
-            
+
             title = LanguageBridge.translate("title_run_conflict_warning", "Upozornenie: Projekt už beží")
             msg_template = LanguageBridge.translate(
                 "msg_run_conflict_warning",
@@ -50,13 +50,13 @@ class RowActionHandler:
                 "Chcete napriek tomu spustiť ďalšiu inštanciu?"
             )
             msg = msg_template.format(names_str)
-            
+
             # Opýtame sa užívateľa (parent=None znamená, že vyskočí v strede obrazovky)
-            reply = CustomMessageBox.question(None, title, msg)
-            
+            reply = DialogBridge.question(None, title, msg)
+
             # Ak klikne na hocičo iné ako 'Yes', prerušíme spúšťanie
             if reply != QMessageBox.StandardButton.Yes:
-                return 
+                return
         # =====================================================================
 
         # Rešpektuje nastavenie aplikácie a volá bezpečné low-level funkcie:

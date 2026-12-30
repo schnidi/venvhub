@@ -212,14 +212,34 @@ def main():
     )
     app.processEvents(QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents)
 
-    def _register_bridges_and_dialogs():
-        """Registrácia interných služieb do CoreBridge pred zobrazením dialógov."""
+    def _register_core_services():
+        """Registrácia základných služieb do CoreBridge ešte pred štartom _StartupWorker."""
         from core.core_states import CoreService
         from core.core_bridge import CoreBridge
         from core.logic.vscode_user.sluzby.ide_paths import IDEPaths
+        from core.logic.sluzby.portability.portability_guard import PortabilityGuardService
+        from core.logic.sluzby.system.uv.uv_menu_service import UVMenuService
+        from core.logic.sluzby.venv.package_update import PackageUpdateService
+        from core.logic.sluzby.venv.pack_inst_unis import PackageOperationsService
+        from core.logic.sluzby.venv.editable_service import EditableOperationsService
+        from core.logic.sluzby.venv.linker_service import LocalLinkerService
+        from core.logic.sluzby.venv.uv_detector import UVDetector
+        from core.logic.sluzby.venv.pack_requr import RequirementsService
+
         CoreBridge.register_service(CoreService.LANGUAGE, lang_manager)
         CoreBridge.register_service(CoreService.IDE_PATHS, IDEPaths)
+        CoreBridge.register_service(CoreService.PORTABILITY_GUARD, PortabilityGuardService)
+        CoreBridge.register_service(CoreService.UV_MENU, UVMenuService)
+        CoreBridge.register_service(CoreService.PACKAGE_UPDATE, PackageUpdateService)
+        CoreBridge.register_service(CoreService.PACKAGE_OPERATIONS, PackageOperationsService)
+        CoreBridge.register_service(CoreService.EDITABLE_OPERATIONS, EditableOperationsService)
+        CoreBridge.register_service(CoreService.LOCAL_LINKER, LocalLinkerService)
+        CoreBridge.register_service(CoreService.UV_DETECTOR, UVDetector)
+        CoreBridge.register_service(CoreService.REQUIREMENTS_SYNC, RequirementsService)
 
+    def _register_bridges_and_dialogs():
+        """Registrácia GUI dialógov a audit služieb CoreBridge pred zobrazením okien."""
+        from core.core_bridge import CoreBridge
         from core.logic.sluzby.dialog_bridge import DialogBridge
         from windows.custom_message_box import CustomMessageBox
         from windows.progress_dialog import ProgressDialog
@@ -309,6 +329,7 @@ def main():
 
     def _start_background_phase():
         """Spustenie asynchrónneho robotníka na skenovanie a prípravu prostredia."""
+        _register_core_services()
         worker = _StartupWorker()
         state["worker"] = worker
         worker.progress_signal.connect(splash.set_progress)

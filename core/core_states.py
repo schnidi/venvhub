@@ -18,6 +18,7 @@ class CoreService(str, Enum):
     PYTHON_DETECTOR = "PYTHON_DETECTOR"
     UV_DETECTOR = "UV_DETECTOR"
     REQUIREMENTS_SYNC = "REQUIREMENTS_SYNC"
+    UV_MENU = "UV_MENU"
 
 
 class IDEType(str, Enum):

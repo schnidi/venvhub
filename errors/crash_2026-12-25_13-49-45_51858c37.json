@@ -1,0 +1,30 @@
+{
+  "report_id": "5860_51858c37",
+  "state": 30,
+  "state_name": "ABNORMAL_EXIT",
+  "timestamp": "2026-12-25 13:49:45",
+  "pid": 25476,
+  "thread_name": "",
+  "crash_file": "",
+  "crash_line": 0,
+  "crash_func": "",
+  "crash_code": "",
+  "exc_type": "",
+  "exc_value": "",
+  "exit_code": 1,
+  "exit_desc": "Exit kód 1 (0x00000001)",
+  "os_info": "Windows-11-10.0.22631-SP0",
+  "python_version": "3.14.10",
+  "uptime_sec": 0.225,
+  "detailed_traceback": "",
+  "all_threads_dump": "",
+  "native_dump": "",
+  "console_tail": [
+    "[OUT] ============================================================",
+    "[OUT] [KRITICKÁ CHYBA] Nebol nájdený žiadny grafický framework!",
+    "[OUT] Musíš nainštalovať buď PyQt6 alebo PySide6 vo svojom Venv.",
+    "[OUT] Príkaz: pip install PySide6",
+    "[OUT] ============================================================"
+  ],
+  "secondary_errors": []
+}

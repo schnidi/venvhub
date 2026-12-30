@@ -1,0 +1,94 @@
+
+========================================================================
+[15:58:37] STAV PÁDU: PYTHON_EXCEPTION (10) | Exit: STATUS_CONTROL_C_EXIT (0xC000013A) | Beh: 22.55s
+Report ID: 13860_7c10248f | JSON: crash_2026-12-21_15-58-37_ec08c163.json
+OS: Windows-11-10.0.22631-SP0 | Python: 3.15.2
+Worker PID: 13860 | Vlákno: MainThread
+Výnimka: NameError: name '_register_core_services' is not defined
+Súbor pádu: C:\Users\vilia\Documents\SaL\Python\Produkcne\VenvHub_v2.6.16\app_main.py:316 v _start_background_phase()
+Riadok kódu: _register_core_services()
+========================================================================
+
+--- Detailný traceback + lokálne premenné ---
+Traceback (most recent call last):
+  File "C:\Users\vilia\Documents\SaL\Python\Produkcne\VenvHub_v2.6.16\app_main.py", line 316, in _start_background_phase
+    _register_core_services()
+    ^^^^^^^^^^^^^^^^^^^^^^^
+NameError: name '_register_core_services' is not defined
+
+--- Lokálne premenné v zásobníku ---
+  Frame C:\Users\vilia\Documents\SaL\Python\Produkcne\VenvHub_v2.6.16\app_main.py:316 in _start_background_phase()
+      _on_core_ready = <function main.<locals>._on_core_ready at 0x000001CEF8A63C10>
+      _on_startup_error = <function main.<locals>._on_startup_error at 0x000001CEF8A63B60>
+      splash = <windows.splash_screen.SplashScreen(0x1cef49deda0, name="SplashScreen") at 0x000001CEF8A84980>
+      state = {'core': None, 'widget': None, 'worker': None}
+
+--- Stav všetkých vlákien ---
+[Vlákno: MainThread (id=14708)]
+  File "C:\Users\vilia\Documents\SaL\Python\Produkcne\VenvHub_v2.6.16\main.py", line 21, in <module>
+    app_main.main()
+  File "C:\Users\vilia\Documents\SaL\Python\Produkcne\VenvHub_v2.6.16\app_main.py", line 329, in main
+    exit_code = app.exec()
+  File "C:\Users\vilia\Documents\SaL\Python\Produkcne\VenvHub_v2.6.16\core\errors\crash_logger.py", line 282, in handle_main_exception
+    cls._record_crash(
+  File "C:\Users\vilia\Documents\SaL\Python\Produkcne\VenvHub_v2.6.16\core\errors\crash_logger.py", line 196, in _record_crash
+    cls._primary_payload = cls._build_payload(
+  File "C:\Users\vilia\Documents\SaL\Python\Produkcne\VenvHub_v2.6.16\core\errors\crash_logger.py", line 161, in _build_payload
+    all_threads_dump=cls._dump_all_threads(),
+  File "C:\Users\vilia\Documents\SaL\Python\Produkcne\VenvHub_v2.6.16\core\errors\crash_logger.py", line 128, in _dump_all_threads
+    stack_str = "".join(traceback.format_stack(frame))
+
+--- Posledný výstup konzoly ([OUT]/[ERR]) ---
+[OUT] [Qt Framework] PyQt6 nenájdený. Aktivovaný PySide6 Most (Compatibility Bridge).
+[ERR] Traceback (most recent call last):
+[ERR]   File "C:\Users\vilia\Documents\SaL\Python\Produkcne\VenvHub_v2.6.16\app_main.py", line 316, in _start_background_phase
+[ERR]     _register_core_services()
+[ERR]     ^^^^^^^^^^^^^^^^^^^^^^^
+[ERR] NameError: name '_register_core_services' is not defined
+
+========================================================================
+[15:59:14] STAV PÁDU: PYTHON_EXCEPTION (10) | Exit: STATUS_CONTROL_C_EXIT (0xC000013A) | Beh: 4.29s
+Report ID: 18944_cefada1c | JSON: crash_2026-12-21_15-59-14_ebf07c6f.json
+OS: Windows-11-10.0.22631-SP0 | Python: 3.15.2
+Worker PID: 18944 | Vlákno: MainThread
+Výnimka: NameError: name '_register_core_services' is not defined
+Súbor pádu: C:\Users\vilia\Documents\SaL\Python\Produkcne\VenvHub_v2.6.16\app_main.py:316 v _start_background_phase()
+Riadok kódu: _register_core_services()
+========================================================================
+
+--- Detailný traceback + lokálne premenné ---
+Traceback (most recent call last):
+  File "C:\Users\vilia\Documents\SaL\Python\Produkcne\VenvHub_v2.6.16\app_main.py", line 316, in _start_background_phase
+    _register_core_services()
+    ^^^^^^^^^^^^^^^^^^^^^^^
+NameError: name '_register_core_services' is not defined
+
+--- Lokálne premenné v zásobníku ---
+  Frame C:\Users\vilia\Documents\SaL\Python\Produkcne\VenvHub_v2.6.16\app_main.py:316 in _start_background_phase()
+      _on_core_ready = <function main.<locals>._on_core_ready at 0x0000015CD12B3A00>
+      _on_startup_error = <function main.<locals>._on_startup_error at 0x0000015CD12B3950>
+      splash = <windows.splash_screen.SplashScreen(0x15ccd5cdc60, name="SplashScreen") at 0x0000015CD13BA280>
+      state = {'core': None, 'widget': None, 'worker': None}
+
+--- Stav všetkých vlákien ---
+[Vlákno: MainThread (id=10872)]
+  File "C:\Users\vilia\Documents\SaL\Python\Produkcne\VenvHub_v2.6.16\main.py", line 21, in <module>
+    app_main.main()
+  File "C:\Users\vilia\Documents\SaL\Python\Produkcne\VenvHub_v2.6.16\app_main.py", line 329, in main
+    exit_code = app.exec()
+  File "C:\Users\vilia\Documents\SaL\Python\Produkcne\VenvHub_v2.6.16\core\errors\crash_logger.py", line 282, in handle_main_exception
+    cls._record_crash(
+  File "C:\Users\vilia\Documents\SaL\Python\Produkcne\VenvHub_v2.6.16\core\errors\crash_logger.py", line 196, in _record_crash
+    cls._primary_payload = cls._build_payload(
+  File "C:\Users\vilia\Documents\SaL\Python\Produkcne\VenvHub_v2.6.16\core\errors\crash_logger.py", line 161, in _build_payload
+    all_threads_dump=cls._dump_all_threads(),
+  File "C:\Users\vilia\Documents\SaL\Python\Produkcne\VenvHub_v2.6.16\core\errors\crash_logger.py", line 128, in _dump_all_threads
+    stack_str = "".join(traceback.format_stack(frame))
+
+--- Posledný výstup konzoly ([OUT]/[ERR]) ---
+[OUT] [Qt Framework] PyQt6 nenájdený. Aktivovaný PySide6 Most (Compatibility Bridge).
+[ERR] Traceback (most recent call last):
+[ERR]   File "C:\Users\vilia\Documents\SaL\Python\Produkcne\VenvHub_v2.6.16\app_main.py", line 316, in _start_background_phase
+[ERR]     _register_core_services()
+[ERR]     ^^^^^^^^^^^^^^^^^^^^^^^
+[ERR] NameError: name '_register_core_services' is not defined

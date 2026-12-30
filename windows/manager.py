@@ -19,6 +19,9 @@ from PyQt6.QtWidgets import (
     QMessageBox,
     QTreeWidgetItemIterator,
     QMenu,
+    QScrollArea,
+    QFrame,
+    QVBoxLayout,
 )
 from PyQt6 import uic
 from PyQt6.QtCore import pyqtSignal, Qt, QThread, QTimer
@@ -59,6 +62,7 @@ from windows.custom_message_box import CustomMessageBox
 from windows.venv_tree_window import VenvTreeWindow
 from windows.package_security_audit import PackageSecurityAuditDialog
 from windows.security_window import SecurityWindow
+from windows.uv_setup_window import UVSetupWindow
 
 from core.logic.button.manager.pdf_audit import PdfAuditHandler
 
@@ -158,18 +162,25 @@ class MasterManager(QWidget):
 
         self.config_changed.connect(self.autostart_window.sync_with_core)
 
-        # Inicializácia a vloženie SecurityWindow (Nastavenia bezpečnostného auditu) pod Správcu balíčkov
+        # Inicializácia a vloženie UVSetupWindow a SecurityWindow pod Správcu balíčkov
         self.security_window = SecurityWindow(self.core, self)
+        self.uv_setup_window = UVSetupWindow(self.core, self)
         if hasattr(self, "group_package_manager"):
             pkg_layout = self.group_package_manager.parentWidget().layout()
             if pkg_layout:
                 idx = pkg_layout.indexOf(self.group_package_manager)
                 if idx != -1:
                     pkg_layout.insertWidget(idx + 1, self.security_window)
+                    pkg_layout.insertWidget(idx + 1, self.uv_setup_window)
                 else:
+                    pkg_layout.addWidget(self.uv_setup_window)
                     pkg_layout.addWidget(self.security_window)
         elif hasattr(self, "settings_v_layout"):
+            self.settings_v_layout.addWidget(self.uv_setup_window)
             self.settings_v_layout.addWidget(self.security_window)
+
+        # Zabalenie záložky Nastavenia do QScrollArea (aby mal jazdec a nerozťahoval okno mimo plochu)
+        self._wrap_settings_tab_in_scroll_area()
 
         # Pasívny listener pre zmenu stavu IDE v riadkoch tabuľky
         IDESettingsHandler.connect_ide_changed(self.on_ide_state_changed)
@@ -190,6 +201,60 @@ class MasterManager(QWidget):
 
         WindowLocation.restore_position(self, "manager_window")
         self.resize(950, 700)
+
+    def _wrap_settings_tab_in_scroll_area(self):
+        """Obalí obsah záložky Nastavenia do QScrollArea, aby mal posuvník a nerozťahoval okno mimo obrazovku."""
+        if not hasattr(self, "tab_widget") or self.tab_widget.count() <= 3:
+            return
+
+        settings_tab = self.tab_widget.widget(3)
+        if settings_tab is None:
+            return
+
+        existing_scroll = settings_tab.findChild(QScrollArea)
+        if existing_scroll is not None:
+            existing_scroll.setWidgetResizable(True)
+            existing_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+            existing_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+            return
+
+        orig_layout = settings_tab.layout()
+        if orig_layout is None:
+            return
+
+        scroll_area = QScrollArea(settings_tab)
+        scroll_area.setObjectName("settings_scroll_area")
+        scroll_area.setWidgetResizable(True)
+        scroll_area.setFrameShape(QFrame.Shape.NoFrame)
+        scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        scroll_area.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        scroll_area.setStyleSheet("#settings_scroll_area { background: transparent; border: none; }")
+
+        scroll_content = QWidget(scroll_area)
+        scroll_content.setObjectName("settings_scroll_content")
+        scroll_content.setStyleSheet("#settings_scroll_content { background: transparent; }")
+
+        scroll_layout = QVBoxLayout(scroll_content)
+        scroll_layout.setContentsMargins(orig_layout.contentsMargins())
+        scroll_layout.setSpacing(orig_layout.spacing())
+
+        while orig_layout.count() > 0:
+            item = orig_layout.takeAt(0)
+            if item is None:
+                continue
+            w = item.widget()
+            if w is not None:
+                scroll_layout.addWidget(w)
+            elif item.layout() is not None:
+                scroll_layout.addLayout(item.layout())
+            elif item.spacerItem() is not None:
+                scroll_layout.addItem(item.spacerItem())
+
+        scroll_area.setWidget(scroll_content)
+
+        orig_layout.setContentsMargins(0, 0, 0, 0)
+        orig_layout.setSpacing(0)
+        orig_layout.addWidget(scroll_area)
 
     def on_ide_state_changed(self, payload=None):
         """Aktualizuje ikony a stavy tlačidiel editora vo všetkých riadkoch tabuľky venvov."""
@@ -343,6 +408,9 @@ class MasterManager(QWidget):
 
         if hasattr(self, "security_window") and self.security_window:
             self.security_window.retranslate_ui()
+
+        if hasattr(self, "uv_setup_window") and self.uv_setup_window:
+            self.uv_setup_window.retranslate_ui()
 
         if hasattr(self, "lbl_manager_script"):
             self.lbl_manager_script.setText(LanguageBridge.translate("lbl_manager_script", "Spúšťací skript:"))
@@ -1247,6 +1315,9 @@ class MasterManager(QWidget):
         if hasattr(self, "combo_active_ide"):
             IDESettingsHandler.populate_combo(self.combo_active_ide, self.core)
 
+        if hasattr(self, "uv_setup_window") and self.uv_setup_window:
+            self.uv_setup_window.refresh_from_service()
+
     def select_projects_root(self):
         """Otvorí dialóg pre výber koreňového priečinka projektov."""
         path = QFileDialog.getExistingDirectory(
@@ -1507,3 +1578,6 @@ class MasterManager(QWidget):
 
         self.core.package_manager = selected_manager
         self.core.save_config()
+
+        if hasattr(self, "uv_setup_window") and self.uv_setup_window:
+            self.uv_setup_window.refresh_from_service()

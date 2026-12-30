@@ -1101,7 +1101,7 @@
     "linker_pip_extras_missing": "{0} (missing bound extras: {1}) -> ⚡ COMPLETION REQUIRED",
     "linker_pip_satisfied": "{0}=={1} -> ✅ SATISFIED",
     "linker_all_pip_ok": "Result: All external PIP dependencies are fully satisfied on disk",
-    "linker_pip_needs_install": "Result: Requires installation of {0} missing packages",
+    "linker_pip_needs_install": "Result: Requires installation of {1} missing packages",
     "linker_installing_deps": "\n  🚀 Installing missing packages ({0}): {1}",
     "linker_cmd_exec": "  🛠️ Command: {0}",
     "linker_install_success": "  ✔ Installation of external dependencies completed successfully.",
@@ -1571,6 +1571,40 @@
     "audit_pdf_dlg_progress_title": "Generating PDF Audit",
     "audit_pdf_dlg_progress_init": "Preparing environment audit: {name}...",
     "audit_pdf_dlg_success_title": "PDF Audit Completed",
-    "audit_pdf_msg_success_open": "{msg}\n\nDo you want to open the generated PDF file now?"
+    "audit_pdf_msg_success_open": "{msg}\n\nDo you want to open the generated PDF file now?",
+
+    "uv_setup_menu_title": "UV Cache & Environment",
+    "uv_setup_menu_desc": "Manages UV_CACHE_DIR and UV_OFFLINE environment variables without altering uv commands.",
+    "uv_setup_custom_cache_enabled": "Use custom UV cache directory",
+    "uv_setup_custom_cache_enabled_tip": "Sets UV_CACHE_DIR via environment variable. Disabled automatically in portable mode.",
+    "uv_setup_cache_dir_path": "UV cache directory (UV_CACHE_DIR)",
+    "uv_setup_cache_dir_path_tip": "Directory where uv stores downloaded wheels and build cache.",
+    "uv_setup_offline": "Offline mode (cache only)",
+    "uv_setup_offline_tip": "Sets UV_OFFLINE=1 so uv installs strictly from local cache without network access.",
+    "uv_setup_binary_path": "Custom uv executable (optional)",
+    "uv_setup_binary_path_tip": "Leave empty to detect uv automatically from system PATH.",
+    "uv_setup_btn_reset_standard": "Reset UV to standard mode",
+    "uv_setup_btn_reset_standard_tip": "Clears UV_CACHE_DIR and UV_OFFLINE overrides and returns to default uv behavior.",
+
+    "uv_setup_status_inactive_pip": "Package manager is set to 'pip'. UV environment setup is inactive.",
+    "uv_setup_status_active_custom_cache": "UV setup active. UV_CACHE_DIR is set to '{path}'.",
+    "uv_setup_status_active_standard_cache": "UV setup active in standard cache mode.",
+    "uv_setup_status_portable_guard": "Portable mode detected. Custom UV_CACHE_DIR override is disabled for safety.",
+    "uv_setup_status_fallback_no_uv": "UV binary is unavailable or failed health check ({error}). Switched to standard fallback mode.",
+    "uv_setup_status_fallback_invalid_cache": "Custom UV cache directory '{path}' is unusable ({error}). Switched to standard UV cache mode.",
+    "uv_setup_status_reset_standard": "UV environment configuration was reset to standard defaults.",
+
+    "uv_setup_err_binary_not_found": "UV executable was not found (checked: '{path}').",
+    "uv_setup_err_binary_exec_failed": "UV health check failed with exit code {returncode}: {error}",
+    "uv_setup_err_cache_path_empty": "Custom cache is enabled, but cache directory path is empty.",
+    "uv_setup_err_cache_path_invalid": "Cache directory path '{path}' is invalid or unreachable: {error}",
+    "uv_setup_err_cache_not_writable": "Cache directory '{path}' is not writable: {error}",
+    "uv_setup_err_invalid_context": "Invalid runtime context provided: {error}",
+    "uv_setup_err_unexpected": "Unexpected UV setup error: {error}",
+
+    "uv_setup_log_evaluating": "Evaluating UV environment state...",
+    "uv_setup_log_health_ok": "UV binary verified ({version}).",
+    "uv_setup_log_offline_enabled": "UV offline mode active (UV_OFFLINE=1).",
+    "uv_setup_log_online_enabled": "UV online mode active (UV_OFFLINE unset)."
 
 }

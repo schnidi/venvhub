@@ -1099,7 +1099,7 @@
     "linker_pip_extras_missing": "{0} (chýbajú viazané extras: {1}) -> ⚡ VYŽADUJE DOKONČENIE",
     "linker_pip_satisfied": "{0}=={1} -> ✅ VYHOVUJE",
     "linker_all_pip_ok": "Výsledok: Všetky externé PIP závislosti sú na disku plne splnené",
-    "linker_pip_needs_install": "Výsledok: Vyžaduje doinštalovať {0} chýbajúcich balíčkov",
+    "linker_pip_needs_install": "Výsledok: Vyžaduje doinštalovať {1} chýbajúcich balíčkov",
     "linker_installing_deps": "\n  🚀 Spúšťam inštaláciu chýbajúcich balíčkov ({0}): {1}",
     "linker_cmd_exec": "  🛠️ Príkaz: {0}",
     "linker_install_success": "  ✔ Inštalácia externých závislostí úspešne dokončená.",
@@ -1577,6 +1577,41 @@
     "audit_pdf_dlg_progress_title": "Generovanie PDF auditu",
     "audit_pdf_dlg_progress_init": "Pripravujem audit prostredia: {name}...",
     "audit_pdf_dlg_success_title": "PDF Audit dokončený",
-    "audit_pdf_msg_success_open": "{msg}\n\nChcete vygenerovaný PDF súbor teraz otvoriť?"
+    "audit_pdf_msg_success_open": "{msg}\n\nChcete vygenerovaný PDF súbor teraz otvoriť?",
+
+
+    "uv_setup_menu_title": "UV Cache & Prostredie",
+    "uv_setup_menu_desc": "Spravuje environmentálne premenné UV_CACHE_DIR a UV_OFFLINE bez zmeny príkazov uv.",
+    "uv_setup_custom_cache_enabled": "Použiť vlastný priečinok pre UV cache",
+    "uv_setup_custom_cache_enabled_tip": "Nastaví UV_CACHE_DIR cez environmentálnu premennú. V prenosnom režime je automaticky vypnuté.",
+    "uv_setup_cache_dir_path": "Priečinok UV cache (UV_CACHE_DIR)",
+    "uv_setup_cache_dir_path_tip": "Priečinok, do ktorého nástroj uv ukladá stiahnuté balíčky (wheels) a cache.",
+    "uv_setup_offline": "Offline režim (iba z cache)",
+    "uv_setup_offline_tip": "Nastaví UV_OFFLINE=1, takže uv inštaluje výhradne z lokálnej cache bez pripojenia na sieť.",
+    "uv_setup_binary_path": "Vlastná cesta k uv (voliteľné)",
+    "uv_setup_binary_path_tip": "Nechajte prázdne pre automatické vyhľadanie uv v systémovom PATH.",
+    "uv_setup_btn_reset_standard": "Resetovať UV do štandardného režimu",
+    "uv_setup_btn_reset_standard_tip": "Odstráni premenné UV_CACHE_DIR a UV_OFFLINE a vráti uv do predvoleného správania.",
+
+    "uv_setup_status_inactive_pip": "Správca balíčkov je nastavený na 'pip'. Nastavenie UV prostredia je neaktívne.",
+    "uv_setup_status_active_custom_cache": "Nastavenie UV je aktívne. UV_CACHE_DIR smeruje do '{path}'.",
+    "uv_setup_status_active_standard_cache": "Nastavenie UV je aktívne v štandardnom režime cache.",
+    "uv_setup_status_portable_guard": "Bol detekovaný prenosný režim. Vlastné prepísanie UV_CACHE_DIR je z bezpečnostných dôvodov vypnuté.",
+    "uv_setup_status_fallback_no_uv": "Binárka UV nie je dostupná alebo zlyhala kontrola ({error}). Prepnuto do štandardného záložného režimu.",
+    "uv_setup_status_fallback_invalid_cache": "Vlastný priečinok UV cache '{path}' nie je použiteľný ({error}). Prepnuto do štandardného režimu UV cache.",
+    "uv_setup_status_reset_standard": "Konfigurácia UV prostredia bola obnovená do štandardných predvolených nastavení.",
+
+    "uv_setup_err_binary_not_found": "Spustiteľný súbor UV sa nenašiel (kontrolované: '{path}').",
+    "uv_setup_err_binary_exec_failed": "Kontrola UV zlyhala s návratovým kódom {returncode}: {error}",
+    "uv_setup_err_cache_path_empty": "Vlastná cache je zapnutá, ale cesta k priečinku cache je prázdna.",
+    "uv_setup_err_cache_path_invalid": "Cesta k priečinku cache '{path}' je neplatná alebo nedostupná: {error}",
+    "uv_setup_err_cache_not_writable": "Do priečinka cache '{path}' nie je možné zapisovať: {error}",
+    "uv_setup_err_invalid_context": "Bol odovzdaný neplatný kontext behu: {error}",
+    "uv_setup_err_unexpected": "Neočakávaná chyba nastavenia UV: {error}",
+
+    "uv_setup_log_evaluating": "Vyhodnocujem stav UV prostredia...",
+    "uv_setup_log_health_ok": "Binárka UV overená ({version}).",
+    "uv_setup_log_offline_enabled": "UV offline režim je aktívny (UV_OFFLINE=1).",
+    "uv_setup_log_online_enabled": "UV online režim je aktívny (UV_OFFLINE odpojené)."
 
 }
